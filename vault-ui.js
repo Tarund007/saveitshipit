@@ -1,3 +1,6 @@
+import {enroll,quickKey} from './quick.js';
+import {updateQuick} from './vault.js';
+let promptController;
 import {explain} from './dist/exclusions.js';
 import {readSelected,encryptFile,decryptFile,safeName} from './pdf.js';
 import {attachOnce,ensureInbox,newEnvelope,recordKey,unlockInbox} from './vault.js';
@@ -9,6 +12,8 @@ const note=text=>el('notice').textContent=text;
 let privateKey, key, epoch=0, timer, busy=false;
 function lock() {
   epoch++;
+  promptController?.abort();
+  el('enableQuick').checked=false;
   clearTimeout(timer);
   privateKey=key=undefined;
   el('pass').value=el('repeat').value='';
@@ -209,6 +214,13 @@ async function list(active){
  filter();
  if(failed)note(failed+' unreadable copies omitted. Delete all also removes unreadable copies.');
 }
+function quickControls(enabled){
+ const supported=!!(window.PublicKeyCredential&&navigator.credentials?.create&&navigator.credentials?.get);
+ el('offer').hidden=!dashboard||enabled||!supported;
+ el('quick').hidden=!dashboard||!enabled||!supported;
+ el('disableQuick').hidden=!dashboard||!enabled;
+ el('enableQuick').checked=false;
+}
 async function setup(){
   const existing=await store('get','header');
   if(!dashboard){
@@ -219,6 +231,7 @@ async function setup(){
     }
     el('setupHelp').textContent=existing?'Enter your passphrase once to enable saving while locked.':'Create a passphrase once. You’ll need it to read saved forms. It cannot be recovered.';
   }
+  quickControls(!!existing?.quick);
   el('repeat').hidden=!!existing;
   el('unlock').textContent=dashboard?(existing?'Unlock':'Create vault'):(existing?'Enable and save':'Create vault and save');
   el('unlock').disabled=false;
@@ -255,15 +268,56 @@ el('unlock').onclick=task(async active=>{
     if(reviewed()?.snapshot!==initial.snapshot||selectedFiles().map(x=>x.file.id).join(',')!==fileId)return note('Preview changed. Review before saving.');
     return saveCopy(active);
   }
+  let message='';
+  if(el('enableQuick').checked&&!header.quick){
+    promptController=new AbortController();
+    note('Confirm your passkey to enable Quick Unlock…');
+    try{
+      const slot=await enroll(header,password,promptController.signal);
+      await updateQuick(header,slot,active);
+      message='Quick Unlock enabled. ';
+    }catch{message='Quick Unlock unavailable or cancelled. Keep using your passphrase. '}
+    if(!active())return;
+  }
+  await showVault(candidate,reader,active,message);
+});
+async function showVault(candidate,reader,active,message=''){
+  const current=await store('get','header');
+  if(!active())return;
+  quickControls(!!current.quick);
   privateKey=reader;
   key=candidate;
   el('locked').hidden=true;
   el('unlocked').hidden=false;
   el('repeat').hidden=true;
   el('unlock').textContent='Unlock';
-  note('Unlocked · locks after 60 seconds idle');
+  note(message+'Unlocked · locks after 60 seconds idle');
   touch();
   await list(active);
+}
+el('quick').onclick=task(async active=>{
+ if(!dashboard)return;
+ el('pass').value='';
+ promptController=new AbortController();
+ try{
+  const header=await store('get','header');
+  if(!active())return;
+  note('Confirm on your device…');
+  const candidate=await quickKey(header,promptController.signal);
+  const reader=await unlockInbox(candidate,header.inbox);
+  const current=await store('get','header');
+  if(!active()||String(header.quick.iv)!==String(current.quick?.iv))throw Error();
+  await showVault(candidate,reader,active);
+ }catch{
+  if(active())note('Quick Unlock unavailable or cancelled. Use your passphrase.');
+ }
+});
+el('disableQuick').onclick=task(async active=>{
+ if(!dashboard||!key||!confirm('Disable Quick Unlock here? You will need your passphrase. The passkey may remain in your password manager.'))return;
+ const header=await store('get','header');
+ await updateQuick(header,null,active);
+ channel.postMessage('changed');
+ if(active()){quickControls(false);note('Quick Unlock disabled. Keep your passphrase.')}
 });
 el('save').onclick=task(saveCopy);
 async function saveCopy(active){

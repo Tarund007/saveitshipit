@@ -1,6 +1,6 @@
 const list=document.getElementById('list'),result=document.getElementById('result');
 const checks=[
- ['Extension loaded',()=>chrome.runtime.getManifest().version==='0.5.1'],
+ ['Extension loaded',()=>chrome.runtime.getManifest().version==='0.5.2'],
  ['Worker responds and rejects non-popup requests',async()=>{
    const r=await chrome.runtime.sendMessage({type:'read',tabId:1});
    return r?.ok===false && r.error==='Request rejected or page inaccessible';

@@ -32,9 +32,13 @@
 <div class="line"><h1>Local vault</h1><span class="badge">On this device</span></div>
 <button id="save" class="primary" hidden disabled>Save to vault</button>
 <div id="locked">
+<button id="quick" hidden class="primary">Unlock with device</button>
 <p id="setupHelp">Unlock to read copies. Only you know the passphrase. It cannot be recovered.</p>
 <input type="password" autocomplete="off" id="pass" aria-label="Passphrase" placeholder="Passphrase · 12+ characters">
 <input type="password" autocomplete="off" id="repeat" aria-label="Repeat passphrase" placeholder="Repeat passphrase" hidden>
+<div id="offer" hidden>
+<label><input type="checkbox" id="enableQuick">Enable Quick Unlock with a passkey</label>
+<small>Your device may ask twice. Your provider may sync the passkey. Keep your passphrase for recovery.</small></div>
 <button id="unlock" class="primary" disabled>Opening storage…</button></div>
 <p role="status" id="notice"></p>
 <div id="unlocked" hidden>
@@ -45,6 +49,7 @@
 <small id="count" aria-live="polite"></small>
 <label for="filter">Type</label><select id="filter"><option value="all">All copies</option><option value="preview">Previews</option><option value="attempted">Submission attempts</option></select>
 </aside><div><div id="records"></div><p id="empty" hidden></p></div></div>
+<button hidden id="disableQuick">Disable Quick Unlock</button>
 <details id="management"><summary>Manage vault</summary><p>This removes every saved copy, including hidden search results.</p>
 <button id="erase" class="danger">Delete all copies</button></details>
 </div></section>

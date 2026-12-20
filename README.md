@@ -1,4 +1,4 @@
-# saveitshipit 0.5.1 · Chrome prototype
+# saveitshipit 0.5.2 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -54,3 +54,10 @@ Anyone using this Chrome profile can add records while locked. Saved records do 
 
 ## 0.5.1 — automatic attachment selection
 Save this form counts accessible native file selections, including hidden upload inputs. Review the filenames before saving. The first 100 are listed, with files up to 10 MiB checked by default. Uncheck any to omit them. The combined limit is 25 MiB. No bytes are read until you request a save. If a checked file becomes unavailable, the whole save stops. Preview again to refresh the list after changing the form. Each file has its own authenticated ciphertext. Download files individually from My saved forms. JSON and print exports omit file contents. Watched submissions and sites that already discarded their file inputs still require manual attachment through the dashboard.
+
+## 0.5.2 — optional Quick Unlock
+Open My saved forms in a full tab. Check Enable Quick Unlock when creating the vault or entering the existing passphrase. Confirm registration and verification. After locking, choose Unlock with device. Setup in the capture popup remains passphrase-only. Device prompts can close toolbar popups.
+
+Requires a platform WebAuthn authenticator with user verification and PRF support. Availability varies. Your provider may sync the passkey, but the local vault is not uploaded by the extension. Anyone who can verify with the enrolled passkey and access this profile can unlock. Keep the original passphrase. Disable Quick Unlock from the unlocked dashboard to remove the local wrapped key. Delete unwanted passkeys separately in your provider, including any left after incomplete registration.
+
+The local header holds the credential ID, random PRF input, IV and authenticated wrapped vault key. No passphrase, biometric sample or PRF output is stored by the extension. The passphrase unlock path and 60-second idle lock remain available. A virtual authenticator test does not certify physical hardware.

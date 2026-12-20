@@ -1,11 +1,11 @@
 // Version 1 uses a per-vault salt and independent authenticated envelopes.
 const bytes = new TextEncoder();
 export const random = n => crypto.getRandomValues(new Uint8Array(n));
-export async function derive(password, salt) {
+export async function derive(password, salt, exportable=false) {
   if (password.length < 12 || salt.length !== 16) throw Error('Invalid parameters');
   const base = await crypto.subtle.importKey('raw', bytes.encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},
-    base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    base,{name:'AES-GCM',length:256},exportable,['encrypt','decrypt']);
 }
 const params = (id,iv) => ({name:'AES-GCM',iv,additionalData:bytes.encode('saveitshipit/v1/'+id)});
 export async function seal(key,id,value) {
@@ -94,6 +94,26 @@ export async function ensureInbox(master,header){
    if(!('inbox' in current))records.put({...current,inbox},'header');
   };
   tx.oncomplete=()=>resolve('inbox' in req.result?req.result.inbox:inbox);
+  tx.onabort=()=>reject(Error('Vault changed'));
+ });
+}
+
+// Change only the local passkey slot, preserving the inbox and legacy header.
+export async function updateQuick(header,slot,active){
+ const db=await connect();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('vault','readwrite');
+  const records=tx.objectStore('vault');
+  const req=records.get('header');
+  req.onsuccess=()=>{
+   const current=req.result;
+   if(!active()||!current||String(current.iv)!==String(header.iv)||
+      String(current.quick?.iv)!==String(header.quick?.iv))return tx.abort();
+   if(slot)current.quick=slot;
+   else delete current.quick;
+   records.put(current,'header');
+  };
+  tx.oncomplete=resolve;
   tx.onabort=()=>reject(Error('Vault changed'));
  });
 }
