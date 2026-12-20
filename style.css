@@ -64,3 +64,7 @@ aside,#empty,#records article>button:first-child:after{display:none!important}
 #choices small{margin:5px 0 14px}
 #capturePanel details:not(#why) button{margin:8px 0}
 body:not(.dashboard) #vault:has(#save[hidden]):has(#unlocked[hidden]){display:none}
+
+body:not(.dashboard) #save:disabled{display:none}
+body:not(.dashboard) #vault:has(#locked[hidden])>.line{display:none}
+body:not(.dashboard) #vault:has(#locked[hidden]){padding:0;border:none}

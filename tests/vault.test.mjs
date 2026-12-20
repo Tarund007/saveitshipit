@@ -18,3 +18,27 @@ test('modified ciphertext fails',()=>{
 });
 test('repeated encryption uses independent IVs',async()=>assert.notDeepEqual((await seal(key,'a',value)).iv,box.iv));
 test('short password rejected',()=>assert.rejects(derive('short',salt)));
+
+test('locked writes, legacy fallback, private key protection and file round trip',async()=>{
+ const {createInbox,newEnvelope,unlockInbox,recordKey}=await import('../vault.js');
+ const {encryptFile,decryptFile}=await import('../pdf.js');
+ const inbox=await createInbox(key);
+ const reader=await unlockInbox(key,inbox);
+ assert.equal(reader.extractable,false);
+ assert.equal(await recordKey(key,reader,'a',box),key);
+ await assert.rejects(unlockInbox(await derive('wrong password!',salt),inbox));
+ await assert.rejects(unlockInbox(key,{...inbox,n:'other'}));
+ const writer=await newEnvelope(inbox,'b');
+ const raw=Uint8Array.of(23,56,7);
+ const {meta,pdf}=await encryptFile(writer.key,'b',{name:'demo.png',size:3},raw);
+ const record={...await seal(writer.key,'b',{value,meta}),wrapped:writer.wrapped,pdf};
+ await assert.rejects(open(writer.key,'b',record));
+ await assert.rejects(recordKey(key,reader,'other',record));
+ await assert.rejects(recordKey(undefined,reader,'b',record));
+ const k=await recordKey(key,reader,'b',record);
+ assert.deepEqual(await open(k,'b',record),{value,meta});
+ assert.deepEqual(await decryptFile(k,'b',meta,pdf),raw);
+ record.wrapped=new Uint8Array(record.wrapped);
+ record.wrapped[1]^=1;
+ await assert.rejects(recordKey(key,reader,'b',record));
+});

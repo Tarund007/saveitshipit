@@ -29,14 +29,15 @@
 </section>
 <section id="vault">
 <div class="line"><h1>Local vault</h1><span class="badge">On this device</span></div>
+<button id="save" class="primary" hidden disabled>Save to vault</button>
 <div id="locked">
-<p>Unlock to read or save copies. Only you know the passphrase. It cannot be recovered.</p>
+<p id="setupHelp">Unlock to read copies. Only you know the passphrase. It cannot be recovered.</p>
 <input type="password" autocomplete="off" id="pass" aria-label="Passphrase" placeholder="Passphrase · 12+ characters">
 <input type="password" autocomplete="off" id="repeat" aria-label="Repeat passphrase" placeholder="Repeat passphrase" hidden>
 <button id="unlock" class="primary" disabled>Opening storage…</button></div>
 <p role="status" id="notice"></p>
 <div id="unlocked" hidden>
-<div class="line"><button id="save" class="primary">Save encrypted copy</button><button id="lock">Lock</button></div>
+<div class="line"><button id="lock">Lock</button></div>
 <div class="library"><aside>
 <label for="search">Saved copies</label>
 <input type="search" id="search" placeholder="Search website, question or answer" autocomplete="off" spellcheck="false">

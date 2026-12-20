@@ -46,6 +46,13 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
             const k=await derive('demo-only-passphrase',h.salt);
             await store('add',await seal(k,'a',{origin:'https://example.test',savedAt:new Date().toISOString(),snapshot:{status:'preview',fields:[{label:'Name',value:'Example value'}]}}),'a');
         }""")
+        # Simulate an older header without the inbox, keeping the legacy copy.
+        ui.evaluate("""async () => {
+            const {store}=await import('./vault.js');
+            const h=await store('get','header');
+            delete h.inbox;
+            await store('put',h,'header');
+        }""")
         ui.reload()
         ui.fill("#pass", password+"x")
         ui.click("#unlock")
@@ -73,6 +80,27 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         with ui.expect_download() as pending:
             ui.get_by_role("button",name="Download original file").click()
         assert pending.value.path().read_bytes()==sample
+        ui.click("#lock")
+        popup=ctx.new_page()
+        popup.goto(worker.url.split("/dist/")[0] + "/popup.html")
+        popup.set_default_timeout(8000)
+        # Only the active-tab boundary is simulated. Use the real popup, IndexedDB and crypto.
+        popup.evaluate("""() => {
+            chrome.tabs.query=async()=>[{id:5,url:'https://locked.example/'}];
+            chrome.scripting.executeScript=async()=>[{result:{status:'preview',excluded:0,
+              fields:[{label:'Test',value:'Locked save'}]}}];
+        }""")
+        popup.click("#capture")
+        popup.click("#save")
+        popup.get_by_text("Saved to vault.",exact=False).wait_for()
+        assert popup.is_hidden("#pass") and popup.is_hidden("#save")
+        popup.close()
+        ui.fill("#pass",password)
+        ui.click("#unlock")
+        ui.get_by_text("2 of 2 copies").wait_for()
+        ui.get_by_role("button",name="https://locked.example").click()
+        ui.locator("#records dd").filter(has_text="Locked save").wait_for()
+        print("PASS legacy upgrade and locked popup save")
         ui.once("dialog",lambda dialog: dialog.accept())
         ui.click("#management summary")
         ui.click("#erase")

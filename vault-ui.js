@@ -1,16 +1,16 @@
 import {explain} from './dist/exclusions.js';
 import {readSelected,encryptFile,decryptFile,safeName} from './pdf.js';
-import {attachOnce} from './vault.js';
+import {attachOnce,ensureInbox,newEnvelope,recordKey,unlockInbox} from './vault.js';
 import {describe,matches} from './history.js';
 import {random,derive,seal,open,store} from './vault.js';
 import {resume,reviewed,discardPreview,selectedFile} from './dist/popup.js';
 const el=id=>document.getElementById(id);
 const note=text=>el('notice').textContent=text;
-let key, epoch=0, timer, busy=false;
+let privateKey, key, epoch=0, timer, busy=false;
 function lock() {
   epoch++;
   clearTimeout(timer);
-  key=undefined;
+  privateKey=key=undefined;
   el('pass').value=el('repeat').value='';
   clearList();
   el('unlocked').hidden=true;
@@ -89,7 +89,7 @@ function attachmentPanel(id,copy,body){
    if(!key||!confirm('Download an unencrypted file? Only open files you trust.'))return;
    const box=await store('get',id);
    if(!active())return;
-   const bytes=await decryptFile(key,id,meta,box.pdf);
+   const bytes=await decryptFile(await recordKey(key,privateKey,id,box),id,meta,box.pdf);
    if(!active())return;
    const a=document.createElement('a');
    a.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
@@ -112,13 +112,15 @@ function attachmentPanel(id,copy,body){
   try{
    const previous=await store('get',id);
    if(!active())return;
-   const saved=await open(key,id,previous);
+   const fileKey=await recordKey(key,privateKey,id,previous);
+   const saved=await open(fileKey,id,previous);
    if(!active()||saved.attachment)return;
    const raw=await file.arrayBuffer();
    if(!active())return;
-   const {meta,pdf}=await encryptFile(key,id,file,raw);
+   const {meta,pdf}=await encryptFile(fileKey,id,file,raw);
    if(!active())return;
-   const envelope=await seal(key,id,{...saved,attachment:meta});
+   const envelope=await seal(fileKey,id,{...saved,attachment:meta});
+   if(previous.wrapped)envelope.wrapped=previous.wrapped;
    if(!active())return;
    await attachOnce(id,previous,{...envelope,pdf});
    channel.postMessage('changed');
@@ -195,7 +197,7 @@ async function list(active){
   try{
    const box=await store('get',id);
    if(!active())return;
-   const copy=await open(key,id,box);
+   const copy=await open(await recordKey(key,privateKey,id,box),id,box);
    copies.push({id,copy,item:describe(copy)});
   }catch{failed++}
  }
@@ -207,14 +209,25 @@ async function list(active){
 }
 async function setup(){
   const existing=await store('get','header');
+  if(!dashboard){
+    if(existing?.inbox){
+      el('locked').hidden=true;
+      el('save').disabled=false;
+      return;
+    }
+    el('setupHelp').textContent=existing?'Enter your passphrase once to enable saving while locked.':'Create a passphrase once. You’ll need it to read saved forms. It cannot be recovered.';
+  }
   el('repeat').hidden=!!existing;
-  el('unlock').textContent=existing?'Unlock':'Create vault';
+  el('unlock').textContent=dashboard?(existing?'Unlock':'Create vault'):(existing?'Enable and save':'Create vault and save');
   el('unlock').disabled=false;
 }
 el('unlock').onclick=task(async active=>{
+  const initial=reviewed();
+  const fileId=selectedFile()?.file.id;
+  if(!dashboard&&!initial)return note('Preview a form first.');
   const password=el('pass').value,repeat=el('repeat').value;
   el('pass').value=el('repeat').value='';
-  const header=await store('get','header');
+  let header=await store('get','header');
   if(!active())return;
   if(password.length<12 || (!header && password!==repeat))return note('Use 12+ characters and match both entries when creating.');
   note('Opening…');
@@ -227,9 +240,20 @@ el('unlock').onclick=task(async active=>{
     if((await store('getAllKeys')).length)throw Error();
     const box=await seal(candidate,'header','ready');
     if(!active())return;
-    await store('add',{salt,...box},'header');
+    header={salt,...box};
+    await store('add',header,'header');
   }
   if(!active())return;
+  const inbox=await ensureInbox(candidate,header);
+  const reader=await unlockInbox(candidate,inbox);
+  if(!active())return;
+  if(!dashboard){
+    el('locked').hidden=true;
+    el('save').disabled=false;
+    if(reviewed()?.snapshot!==initial.snapshot||selectedFile()?.file.id!==fileId)return note('Preview changed. Review before saving.');
+    return saveCopy(active);
+  }
+  privateKey=reader;
   key=candidate;
   el('locked').hidden=true;
   el('unlocked').hidden=false;
@@ -239,11 +263,16 @@ el('unlock').onclick=task(async active=>{
   touch();
   await list(active);
 });
-el('save').onclick=task(async active=>{
+el('save').onclick=task(saveCopy);
+async function saveCopy(active){
   const copy=reviewed();
-  if(!key||!copy)return note('Preview a form or review an attempt first.');
+  if(dashboard||!copy)return note('Preview a form or review an attempt first.');
   const id=crypto.randomUUID();
   const choice=selectedFile();
+  note('Encrypting…');
+  const header=await store('get','header');
+  const {key:writeKey,wrapped}=await newEnvelope(header.inbox,id);
+  if(!active()||reviewed()?.snapshot!==copy.snapshot)return;
   let attachment;
   if(choice){
    try{
@@ -252,24 +281,27 @@ el('save').onclick=task(async active=>{
     if(!active())return;
     if(typeof r?.result!=='string')throw Error();
     const data=Uint8Array.from(atob(r.result),ch=>ch.charCodeAt(0));
-    attachment=await encryptFile(key,id,choice.file,data);
+    attachment=await encryptFile(writeKey,id,choice.file,data);
     if(!active())return;
    }catch{
     if(active())note('Nothing saved. Preview again or save answers only and use Attach file on the dashboard.');
     return;
    }
   }
-  const box=await seal(key,id,{...copy,savedAt:new Date().toISOString(),attachment:attachment?.meta});
+  const box=await seal(writeKey,id,{...copy,savedAt:new Date().toISOString(),attachment:attachment?.meta});
+  box.wrapped=wrapped;
   if(attachment)box.pdf=attachment.pdf;
   if(selectedFile()?.file.id!==choice?.file.id)return note('File selection changed. Please save again.');
   if(!active()||reviewed()?.snapshot!==copy.snapshot)return;
   await store('add',box,id);
   channel.postMessage('changed');
   if(!active())return;
-  if(reviewed()?.snapshot===copy.snapshot)discardPreview(true);
-  note(attachment?'Copy and file encrypted. Open My saved forms to download.':'Saved. Open My saved forms to view your copy.');
-  await list(active);
-});
+  if(reviewed()?.snapshot===copy.snapshot){
+    discardPreview(true);
+    el('status').textContent=attachment?'Saved to vault with file. Encrypted on this device.':'Saved to vault. Encrypted on this device.';
+  }
+  note('');
+}
 el('erase').onclick=task(async active=>{
   if(!key||!confirm('Permanently delete ALL saved copies? Your passphrase stays unchanged.'))return;
   await store('delete',IDBKeyRange.upperBound('header',true));

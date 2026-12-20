@@ -53,3 +53,47 @@ export async function attachOnce(id,previous,next){
   tx.onabort=()=>reject(Error('Record changed or unavailable'));
  });
 }
+
+// The inbox public key can wrap new record keys while the dashboard is locked.
+const rsa={name:'RSA-OAEP',hash:'SHA-256'};
+const wrapParams=id=>({name:rsa.name,label:bytes.encode('saveitshipit/inbox/1/'+id)});
+export async function createInbox(master){
+ const pair=await crypto.subtle.generateKey({...rsa,modulusLength:3072,publicExponent:new Uint8Array([1,0,1])},true,['wrapKey','unwrapKey']);
+ const jwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
+ return {version:1,n:jwk.n,e:jwk.e,secret:await seal(master,'inbox-private',jwk)};
+}
+export async function unlockInbox(master,inbox){
+ const jwk=await open(master,'inbox-private',inbox.secret);
+ if(inbox.version!==1||jwk.n!==inbox.n||jwk.e!==inbox.e)throw Error('Inbox mismatch');
+ return crypto.subtle.importKey('jwk',jwk,rsa,false,['unwrapKey']);
+}
+export async function newEnvelope(inbox,id){
+ if(inbox?.version!==1||!inbox.secret?.data||inbox.e!=='AQAB'||inbox.n?.length!==512)throw Error('Invalid inbox');
+ const pub=await crypto.subtle.importKey('jwk',{kty:'RSA',n:inbox.n,e:inbox.e},rsa,false,['wrapKey']);
+ const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
+ const wrapped=await crypto.subtle.wrapKey('raw',key,pub,wrapParams(id));
+ return {key,wrapped};
+}
+export async function recordKey(master,privateKey,id,box){
+ if(!master)throw Error('Locked');
+ if(!('wrapped' in box))return master;
+ return crypto.subtle.unwrapKey('raw',box.wrapped,privateKey,wrapParams(id),'AES-GCM',false,['encrypt','decrypt']);
+}
+// Install once, even when two extension windows upgrade the same vault together.
+export async function ensureInbox(master,header){
+ if('inbox' in header)return header.inbox;
+ const inbox=await createInbox(master);
+ const db=await connect();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('vault','readwrite');
+  const records=tx.objectStore('vault');
+  const req=records.get('header');
+  req.onsuccess=()=>{
+   const current=req.result;
+   if(!current||String(current.iv)!==String(header.iv))return tx.abort();
+   if(!('inbox' in current))records.put({...current,inbox},'header');
+  };
+  tx.oncomplete=()=>resolve('inbox' in req.result?req.result.inbox:inbox);
+  tx.onabort=()=>reject(Error('Vault changed'));
+ });
+}
