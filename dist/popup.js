@@ -1,0 +1,147 @@
+import { capture } from './capture.js';
+import { Consent } from './consent.js';
+const $ = (id)=>document.getElementById(id);
+const restricted = 'Open a regular HTTP or HTTPS form page. Chrome internal pages cannot be captured.';
+function unsupported(url) {
+    return !!url && !/^https?:/i.test(url);
+}
+const output = $('result'), consent = new Consent();
+let generation = 0, pending, origin = '', accepted = [];
+async function run(mode, selection = -1) {
+    const current = reset();
+    pending = undefined;
+    $('approve').hidden = true;
+    $('forms').replaceChildren();
+    output.textContent = mode === 'watch' ? 'Armed for 30 seconds. Keep this popup open.' : 'Reading…';
+    try {
+        const [tab] = await chrome.tabs.query({
+            active: true,
+            currentWindow: true
+        });
+        if (tab?.id === undefined) throw Error();
+        if (unsupported(tab.url)) {
+            if (current === generation) output.textContent = restricted;
+            return;
+        }
+        const site = new URL(tab.url || '').origin;
+        const [response] = await chrome.scripting.executeScript({
+            target: {
+                tabId: tab.id
+            },
+            func: capture,
+            args: [
+                mode,
+                selection
+            ]
+        });
+        if (current !== generation) return;
+        const s = response?.result;
+        origin = site;
+        if (!s) {
+            output.textContent = 'No submission observed.';
+            return;
+        }
+        if (s.candidates?.length) {
+            output.textContent = 'Choose one form.';
+            s.candidates.forEach((label, i)=>{
+                const b = document.createElement('button');
+                b.textContent = label;
+                b.onclick = ()=>void run('manual', i);
+                $('forms').append(b);
+            });
+            return;
+        }
+        pending = s;
+        output.textContent = JSON.stringify(s, null, 2);
+        $('approve').hidden = !s.fields.length;
+    } catch  {
+        if (current === generation) output.textContent = 'Cannot access this page.';
+    }
+}
+let nonce;
+let expiry;
+function reset() {
+    clearTimeout(expiry);
+    pending = undefined;
+    nonce = undefined;
+    $('approve').hidden = $('attest').hidden = true;
+    $('forms').replaceChildren();
+    output.textContent = $('status').textContent = '';
+    return ++generation;
+}
+async function request(type) {
+    const token = nonce;
+    const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true
+    });
+    if (unsupported(tab.url)) return {
+        restricted: true
+    };
+    return chrome.runtime.sendMessage({
+        type,
+        tabId: tab.id,
+        nonce: token
+    });
+}
+async function action(type) {
+    const current = [
+        'approve',
+        'attest'
+    ].includes(type) ? generation : reset();
+    try {
+        const reply = await request(type);
+        if (current !== generation) return;
+        if (reply.restricted) {
+            output.textContent = restricted;
+            return;
+        }
+        if (!reply.ok) throw Error();
+        if (type === 'read') {
+            const record = reply.record;
+            if (!record?.snapshot) {
+                output.textContent = record?.armed ? 'Watching…' : 'No pending response.';
+                return;
+            }
+            nonce = record.nonce;
+            output.textContent = record.origin + '\n' + JSON.stringify(record.snapshot, null, 2);
+            $('attest').hidden = !!record.userAttested;
+            $('approve').hidden = !!record.accepted;
+            $('status').textContent = (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + (record.accepted ? ' Accepted temporarily.' : '');
+            expiry = window.setTimeout(()=>{
+                reset();
+                output.textContent = 'Review expired.';
+            }, Math.max(0, record.expires - Date.now()));
+        } else if (type === 'approve' || type === 'attest') {
+            await action('read');
+        } else output.textContent = type === 'arm' ? 'Watching for 30 seconds. Close this popup to submit.' : 'Cleared.';
+    } catch  {
+        if (current === generation) {
+            reset();
+            output.textContent = 'Request failed. Review any pending response or clear it and try again.';
+        }
+    }
+}
+$('capture').onclick = ()=>void run('manual');
+$('watch').onclick = ()=>void action('arm');
+$('review').onclick = ()=>void action('read');
+$('attest').onclick = ()=>void action('attest');
+$('approve').onclick = ()=>{
+    if (nonce) return void action('approve');
+    if (!pending) return;
+    if (consent.accept(pending, origin, true)) {
+        if (accepted.length >= 20) accepted.shift();
+        accepted.push(pending);
+        $('status').textContent = 'Accepted in popup memory.';
+    } else $('status').textContent = 'Duplicate or empty response.';
+};
+$('clear').onclick = ()=>{
+    accepted = [];
+    consent.clear();
+    void action('clear');
+};
+$('mode').onchange = ()=>{
+    consent.mode = $('mode').value;
+    $('watch').hidden = consent.mode === 'manual';
+    if (consent.mode === 'manual') reset();
+};

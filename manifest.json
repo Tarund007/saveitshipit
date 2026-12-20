@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "options_page": "check.html",
+  "name": "saveitshipit",
+  "version": "0.2.5",
+  "description": "Local-first form capture prototype",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+     
+    "alarms"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'"
+  },
+  "background": {
+    "service_worker": "dist/worker.js",
+    "type": "module"
+  }
+}

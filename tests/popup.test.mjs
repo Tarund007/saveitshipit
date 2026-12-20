@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+test('popup binds user report and acceptance to reviewed record',async()=>{
+ const html=fs.readFileSync('popup.html','utf8');
+ const elements=Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m=>[m[1],{replaceChildren(){}}]));
+ globalThis.document={getElementById:id=>elements[id]};
+ globalThis.window=globalThis;
+ const record={origin:'https://example.test',nonce:'demo',expires:Date.now()+5000,snapshot:{status:'attempted'}};
+ const calls=[];
+ globalThis.chrome={tabs:{query:async()=>[{id:1}]},runtime:{sendMessage:async m=>{
+  calls.push(m);
+  if(m.type==='attest')record.userAttested=true;
+  if(m.type==='approve')record.accepted=true;
+  return {ok:true,record};
+ }}};
+ await import('../dist/popup.js');
+ const click=async id=>{elements[id].onclick();await new Promise(r=>setImmediate(r));};
+ await click('review');
+ assert.match(elements.status.textContent,/unknown/);
+ await click('attest');
+ assert.equal(calls[1].nonce,'demo');
+ assert.ok(elements.attest.hidden && !elements.approve.hidden);
+ await click('approve');
+ assert.equal(calls[3].nonce,'demo');
+ assert.ok(elements.approve.hidden);
+ await click('clear');
+ assert.equal(elements.result.textContent,'Cleared.');
+ globalThis.chrome.tabs.query=async()=>[{id:2,url:"chrome://extensions/"}];
+ await click("watch");assert.match(elements.result.textContent,/Chrome internal/);
+});
