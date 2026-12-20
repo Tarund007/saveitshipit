@@ -1,4 +1,4 @@
-# saveitshipit 0.5.5 · Chrome prototype
+# saveitshipit 0.5.6 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -76,3 +76,6 @@ Native form previews and submission attempts use the browser’s associated cont
 Search covers all readable copies, including attachment names. The dashboard renders 20 rows per page and reads at most two records at a time. Unlock still reads every record and keeps decrypted answers in memory for searching until lock. Attachments remain encrypted until needed. Large vaults can still take time to open.
 
 Largest first sorts by encrypted payload size. Totals include record and attachment ciphertext, IVs and wrapped keys, excluding the vault header, database overhead and unreadable records. This is not the browser quota or an exact backup size. The dashboard warns at 90% of the 64 MiB archive limit. Nothing is deleted automatically.
+
+## 0.5.6 — first use and keyboard controls
+The popup expands How to save a form until a vault exists. Expand it again at any time. Press Enter in the first passphrase field to move to confirmation during setup. Enter in the confirmation field creates the vault or creates and saves from the popup. On returning visits, Enter unlocks the dashboard. The preview timer shows the remaining review window. Closing the popup discards manual previews. Wait for the saved message before closing.

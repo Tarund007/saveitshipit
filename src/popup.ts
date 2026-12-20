@@ -108,11 +108,12 @@ async function run(mode:'manual'|'watch',selection=-1){
  output.textContent=format(s);
  if(documentId&&positions.length===s.fields.length)interactive(s,positions,ticket,tab.id,documentId);
  showControls(false);
- $('status').textContent='Preview expires in 2 minutes. Save an encrypted copy below.';
- }catch{if(current===generation)output.textContent='Cannot access this page.';}
+ $('status').textContent='Check the preview before saving.';
+ output.focus?.();
+ }catch{if(current===generation){reset();output.textContent='Could not read this form. Refresh the website and try again.';}}
 }
 let nonce:string|undefined;
-let expiry:number|undefined;
+let expiry:number|undefined,clock:number|undefined;
 type FileChoice={id:string,name:string,size:number};
 let fileSource:{tabId:number,documentId:string,rows:{check:HTMLInputElement,file:FileChoice}[]}|undefined;
 export function selectedFiles(){
@@ -124,6 +125,14 @@ export function selectedFiles(){
 }
 function expire(deadline:number){
  expiresAt=deadline;
+ const counter=$('countdown');
+ counter.hidden=false;
+ const tick=()=>{
+  const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  counter.textContent='Review · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left';
+ };
+ tick();
+ clock=window.setInterval(tick,1000);
  expiry=window.setTimeout(()=>{
   reset();
   output.textContent='Review expired. Capture again to save a copy.';
@@ -143,6 +152,11 @@ function reset(){
  $('filePanel').hidden=$('fileHelp').hidden=true;
  attested=false; expiresAt=Infinity;
  clearTimeout(expiry);
+ clearInterval(clock);
+ $('countdown').hidden=true;
+ $('countdown').textContent='';
+ $('notice').textContent='';
+ ($('advanced') as HTMLDetailsElement).open=false;
  pending=undefined;
  nonce=undefined;
  $('attest').hidden=true;
@@ -160,6 +174,7 @@ async function request(type:string){
  return chrome.runtime.sendMessage({type,tabId:tab.id,nonce:token});
 }
 function showControls(watch:boolean){
+ ($('advanced') as HTMLDetailsElement).open=false;
  $('controls').hidden=false;
  $('choices').hidden=true;
  $('review').hidden=!watch;
@@ -207,7 +222,7 @@ async function action(type:string){
    await action('read');
   }else output.textContent=type==='arm'?'Watching for 30 seconds. Submit, then reopen here within 2 minutes to review and save.':'Cleared.';
  }catch{
-  if(current===generation){reset();output.textContent='Could not complete '+type+'. Reopen the popup on the form tab and retry.';}
+  if(current===generation){reset();output.textContent='Could not reach the form. Reopen the extension on the original tab.';}
  }
 }
 $('capture').onclick=()=>void run('manual');

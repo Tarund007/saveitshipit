@@ -11,7 +11,11 @@ import {describe,pageOf,payloadSize,formatSize} from './history.js';
 import {random,derive,seal,open,store} from './vault.js';
 import {resume,reviewed,discardPreview,selectedFiles} from './dist/popup.js';
 const el=id=>document.getElementById(id);
-const note=text=>el('notice').textContent=text;
+function note(text,tone='info'){
+ const panel=el('notice');
+ panel.dataset.tone=tone;
+ panel.textContent=text;
+}
 let privateKey, key, epoch=0, timer, busy=false;
 function lock() {
   epoch++;
@@ -36,13 +40,15 @@ for(const event of ['pointerdown','keydown','wheel'])document.addEventListener(e
 window.addEventListener('pagehide',lock);
 el('lock').onclick=()=>{lock();channel.postMessage('lock')};
 function task(fn) {
-  return async()=>{
+  return async event=>{
     if(busy)return;
+    const button=event?.currentTarget;
+    if(button?.tagName==='BUTTON')button.setAttribute('aria-busy','true');
     busy=true;
     const version=epoch;
     try{await fn(()=>version===epoch)}
     catch(error){if(version===epoch)note(error?.name==='QuotaExceededError'?'Storage full. Free space and try again.':'Could not complete. Check the passphrase and local storage.')}
-    finally{busy=false}
+    finally{busy=false;button?.removeAttribute('aria-busy')}
   };
 }
 const dashboard=location.hash==='#dashboard';
@@ -257,6 +263,9 @@ function quickControls(enabled){
 }
 async function setup(){
   const existing=await store('get','header');
+  el('guide').open=!dashboard&&!existing;
+  el('vaultTitle').textContent=existing?'Local vault':'Create your vault';
+  if(dashboard)el('setupHelp').textContent=existing?'Enter your passphrase to see saved forms.':'Choose a unique passphrase. You’ll need it to read your forms and restore backups. It cannot be recovered.';
   if(!dashboard){
     if(existing?.inbox){
       el('locked').hidden=true;
@@ -267,25 +276,49 @@ async function setup(){
   }
   el('restorePanel').hidden=!dashboard||!!existing;
   quickControls(!!existing?.quick);
-  el('repeat').hidden=!!existing;
+  el('repeatLabel').hidden=el('repeat').hidden=!!existing;
   el('unlock').textContent=dashboard?(existing?'Unlock':'Create vault'):(existing?'Enable and save':'Create vault and save');
   el('unlock').disabled=false;
+}
+for(const id of ['pass','repeat','restorePass']){
+ el(id).onkeydown=event=>{
+  if(event.key!=='Enter'||event.isComposing||event.repeat)return;
+  event.preventDefault();
+  if(id==='pass'&&!el('repeat').hidden){el('repeat').focus();return}
+  el(id==='restorePass'?'restore':'unlock').click();
+ };
 }
 el('unlock').onclick=task(async active=>{
   const initial=reviewed();
   const fileId=selectedFiles().map(x=>x.file.id).join(',');
   if(!dashboard&&!initial)return note('Preview a form first.');
   const password=el('pass').value,repeat=el('repeat').value;
+  if(password.length<12){
+   el('pass').focus();
+   return note('Use at least 12 characters.','error');
+  }
+  if(!el('repeat').hidden&&password!==repeat){
+   el('repeat').value='';
+   el('repeat').focus();
+   return note('Passphrases don’t match. Type the second one again.','error');
+  }
   el('pass').value=el('repeat').value='';
   let header=await store('get','header');
   if(!active())return;
   if(password.length<12 || (!header && password!==repeat))return note('Use 12+ characters and match both entries when creating.');
-  note('Opening…');
+  note(header?'Unlocking your vault…':'Creating your encrypted vault…');
   const salt=header?.salt??random(16);
   const candidate=await derive(password,salt);
   if(!active())return;
   if(header){
-    if(await open(candidate,'header',header)!=='ready')throw Error();
+    try{if(await open(candidate,'header',header)!=='ready')throw Error()}
+    catch{
+     if(active()){
+      el('pass').focus();
+      note('Could not unlock. Check your passphrase and try again.','error');
+     }
+     return;
+    }
   }else{
     if((await store('getAllKeys')).length)throw Error();
     const box=await seal(candidate,'header','ready');
@@ -294,6 +327,10 @@ el('unlock').onclick=task(async active=>{
     await store('add',header,'header');
   }
   if(!active())return;
+  el('guide').open=false;
+  el('vaultTitle').textContent='Local vault';
+  el('repeatLabel').hidden=el('repeat').hidden=true;
+  el('unlock').textContent=dashboard?'Unlock':'Enable and save';
   const inbox=await ensureInbox(candidate,header);
   const reader=await unlockInbox(candidate,inbox);
   if(!active())return;
@@ -328,9 +365,10 @@ async function showVault(candidate,reader,active,message=''){
   el('unlocked').hidden=false;
   el('repeat').hidden=true;
   el('unlock').textContent='Unlock';
-  note(message+'Unlocked · locks after 60 seconds idle');
+  note('Loading saved forms…');
   touch();
   await list(active);
+  if(active()&&!failed)note(message+'Unlocked · locks after 60 seconds idle');
 }
 el('quick').onclick=task(async active=>{
  if(!dashboard)return;
@@ -400,6 +438,7 @@ async function saveCopy(active){
   if(!active())return;
   if(reviewed()?.snapshot===copy.snapshot){
     discardPreview(true);
+    el('status').focus();
     el('status').textContent='Saved to vault. '+(count?count+(count===1?' file':' files')+' included. ':'')+'Encrypted on this device.';
   }
   note('');
@@ -410,7 +449,11 @@ el('erase').onclick=task(async active=>{
   channel.postMessage('changed');
   if(active()){clearList();storageSummary();filter();note('All saved copies deleted.')}
 });
-setup().catch(()=>note('Browser storage unavailable.'));
+setup().catch(()=>{
+ const message='Storage unavailable. Reopen the extension and check free space.';
+ if(dashboard)note(message,'error');
+ else el('status').textContent=message;
+});
 el('backup').onclick=task(async active=>{
  if(!dashboard||!key)return;
  try{

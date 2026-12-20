@@ -22,6 +22,12 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.locator("#capture").wait_for(timeout=5000)
         assert ui.evaluate("chrome.runtime.getManifest().version") == manifest["version"]
         ui.wait_for_function("async () => !!(await chrome.alarms.get('expiry'))", timeout=5000)
+        ui.wait_for_selector("#guide[open]")
+        ui.set_viewport_size({"width":390,"height":560})
+        for appearance in ["dark","light","auto"]:
+            ui.select_option("#theme",appearance)
+            assert ui.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        ui.set_viewport_size({"width":1100,"height":800})
         assert ui.locator("#vault").is_hidden()
         assert ui.locator("#watch").is_visible()
         assert ui.locator("#controls").is_hidden()
@@ -36,8 +42,15 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.set_default_timeout(8000)
         password = "demo-only-passphrase"
         ui.fill("#pass", password)
-        ui.fill("#repeat", password)
-        ui.click("#unlock")
+        ui.press("#pass","Enter")
+        assert ui.evaluate("document.activeElement.id")=="repeat"
+        ui.fill("#repeat", password+"x")
+        ui.press("#repeat","Enter")
+        ui.get_by_text("Passphrases don’t match.",exact=False).wait_for()
+        assert ui.input_value("#repeat")=="" and ui.input_value("#pass")==password
+        assert ui.evaluate("async () => (await import('./vault.js')).store('getAllKeys')")==[]
+        ui.fill("#repeat",password)
+        ui.press("#repeat","Enter")
         ui.wait_for_selector("#lock")
         # Seed a synthetic observation only in this disposable test profile.
         ui.evaluate("""async () => {
@@ -56,7 +69,7 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.reload()
         ui.fill("#pass", password+"x")
         ui.click("#unlock")
-        ui.get_by_text("Could not complete",exact=False).wait_for()
+        ui.get_by_text("Could not unlock",exact=False).wait_for()
         assert ui.is_hidden("#unlocked")
         ui.fill("#pass", password)
         ui.click("#unlock")
@@ -95,7 +108,13 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
               fields:[{label:'Test',value:'Locked save'}]}}]:
               [{result:window.missing&&args[0]==='b'?null:btoa(args[0])}];
         }""")
+        popup.set_viewport_size({"width":390,"height":560})
+        popup.wait_for_selector("#save:enabled",state="attached")
+        assert not popup.locator("#guide").evaluate("el=>el.open")
         popup.click("#capture")
+        popup.locator("#countdown").wait_for()
+        assert "left" in popup.inner_text("#countdown")
+        assert popup.evaluate("document.documentElement.scrollWidth <= innerWidth")
         popup.get_by_text("3 attachments detected · 2 included").wait_for()
         assert popup.locator("#fileChoice input").nth(2).is_disabled()
         popup.locator("#fileChoice input").first.uncheck()
@@ -108,6 +127,8 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         popup.click("#save")
         popup.get_by_text("Saved to vault.",exact=False).wait_for()
         assert popup.is_hidden("#pass") and popup.is_hidden("#save")
+        assert popup.is_hidden("#countdown") and popup.inner_text("#countdown")==""
+        assert popup.evaluate("document.activeElement.id")=="status"
         popup.click("#capture")
         popup.once("dialog",lambda dialog: dialog.dismiss())
         popup.click("#save")

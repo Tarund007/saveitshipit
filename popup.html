@@ -8,28 +8,31 @@
 <section id="capturePanel">
 <div class="line"><h2>This form</h2><a href="popup.html#dashboard" target="_blank" rel="noopener">My saved forms ↗</a></div>
 <div id="choices">
+<details id="guide"><summary>How to save a form</summary>
+<ol><li>Fill in a form on a website.</li><li>Choose <b>Save this form</b> and check the answers and files.</li><li>Create your vault once. Future saves need just one click after review.</li></ol>
+<small>Saving a copy doesn’t submit your form. Keep your passphrase safe.</small></details>
 <button id="capture" class="primary">Save this form</button>
-<small>Review answers and detected attachments before saving.</small>
+<small>Review your answers and files first.</small>
 <button id="watch">Capture on submit</button>
-<small>Submit within 30 seconds. Reopen here within 2 minutes to review and save.</small>
+<small>Submit within 30 seconds, then reopen here within 2 minutes to save.</small>
 </div>
-<div class="line" id="controls" hidden><button id="review">Review answers</button><button id="clear">Clear</button></div>
-<details><summary>More options</summary>
+<div class="line" id="controls" hidden><button id="review">Review answers</button><small id="countdown" hidden></small><button id="clear">Clear</button></div>
+<details id="advanced"><summary>More options</summary>
 <button id="trust">Watch a Google Form for 2 minutes</button>
 <small>Experimental. Follows English Next and Submit buttons. Reopen to review and save.</small>
 <button id="recover">Check for a pending response</button>
 <button id="stop">Stop watching and clear temporary answers</button></details>
-<div id="forms"></div><small id="locHint" hidden></small><details id="why" hidden><summary id="whyCount"></summary><small>Field numbers follow scan order and may include hidden controls. Skipped values are never shown here.</small><pre id="whyList"></pre></details><pre id="result" aria-live="polite"></pre>
+<div id="forms"></div><small id="locHint" hidden></small><details id="why" hidden><summary id="whyCount"></summary><small>Field numbers follow scan order and may include hidden controls. Skipped values are never shown here.</small><pre id="whyList"></pre></details><pre id="result" tabindex="-1" aria-live="polite" aria-label="Form preview"></pre>
 <small id="limits" hidden>Some answers may be incomplete. Check the preview. Limits are 100 answers, 200 characters per question and 4,000 per answer.</small>
 <div id="filePanel" hidden>
 <b id="fileCount" aria-live="polite"></b>
 <div id="fileChoice"></div>
 <small>Uncheck files to leave them out. Files include all metadata. 10 MiB each, 25 MiB total.</small></div>
 <small id="fileHelp" hidden>No accessible file? Save the answers, then use Attach file in My saved forms.</small>
-<button id="attest" hidden>I saw the site confirm delivery</button><p id="status" role="status"></p>
+<button id="attest" hidden>I saw the site confirm delivery</button><p id="status" role="status" tabindex="-1"></p>
 </section>
 <section id="vault">
-<div class="line"><h1>Local vault</h1><span class="badge">On this device</span></div>
+<div class="line"><h1 id="vaultTitle">Local vault</h1><span class="badge">On this device</span></div>
 <button id="save" class="primary" hidden disabled>Save to vault</button>
 <details id="restorePanel" hidden><summary>Restore an encrypted backup</summary>
 <p>Choose a saveitshipit backup and enter its original vault passphrase. Restore works only before creating a vault.</p>
@@ -39,8 +42,10 @@
 <div id="locked">
 <button id="quick" hidden class="primary">Unlock with device</button>
 <p id="setupHelp">Unlock to read copies. Only you know the passphrase. It cannot be recovered.</p>
-<input type="password" autocomplete="off" id="pass" aria-label="Passphrase" placeholder="Passphrase · 12+ characters">
-<input type="password" autocomplete="off" id="repeat" aria-label="Repeat passphrase" placeholder="Repeat passphrase" hidden>
+<label for="pass">Vault passphrase</label>
+<input type="password" autocomplete="off" id="pass" aria-describedby="setupHelp notice" aria-label="Passphrase" placeholder="At least 12 characters">
+<label for="repeat" id="repeatLabel" hidden>Confirm passphrase</label>
+<input type="password" autocomplete="off" id="repeat" aria-describedby="notice" aria-label="Repeat passphrase" placeholder="Type it again" hidden>
 <div id="offer" hidden>
 <label><input type="checkbox" id="enableQuick">Enable Quick Unlock with a passkey</label>
 <small>Your device may ask twice. Your provider may sync the passkey. Keep your passphrase for recovery.</small></div>

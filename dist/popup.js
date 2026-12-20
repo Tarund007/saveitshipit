@@ -180,13 +180,17 @@ async function run(mode, selection = -1) {
         output.textContent = format(s);
         if (documentId && positions.length === s.fields.length) interactive(s, positions, ticket, tab.id, documentId);
         showControls(false);
-        $('status').textContent = 'Preview expires in 2 minutes. Save an encrypted copy below.';
+        $('status').textContent = 'Check the preview before saving.';
+        output.focus?.();
     } catch  {
-        if (current === generation) output.textContent = 'Cannot access this page.';
+        if (current === generation) {
+            reset();
+            output.textContent = 'Could not read this form. Refresh the website and try again.';
+        }
     }
 }
 let nonce;
-let expiry;
+let expiry, clock;
 let fileSource;
 export function selectedFiles() {
     const source = fileSource;
@@ -203,6 +207,14 @@ export function selectedFiles() {
 }
 function expire(deadline) {
     expiresAt = deadline;
+    const counter = $('countdown');
+    counter.hidden = false;
+    const tick = ()=>{
+        const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        counter.textContent = 'Review · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' left';
+    };
+    tick();
+    clock = window.setInterval(tick, 1000);
     expiry = window.setTimeout(()=>{
         reset();
         output.textContent = 'Review expired. Capture again to save a copy.';
@@ -227,6 +239,11 @@ function reset() {
     attested = false;
     expiresAt = Infinity;
     clearTimeout(expiry);
+    clearInterval(clock);
+    $('countdown').hidden = true;
+    $('countdown').textContent = '';
+    $('notice').textContent = '';
+    $('advanced').open = false;
     pending = undefined;
     nonce = undefined;
     $('attest').hidden = true;
@@ -253,6 +270,7 @@ async function request(type) {
     });
 }
 function showControls(watch) {
+    $('advanced').open = false;
     $('controls').hidden = false;
     $('choices').hidden = true;
     $('review').hidden = !watch;
@@ -330,7 +348,7 @@ async function action(type) {
     } catch  {
         if (current === generation) {
             reset();
-            output.textContent = 'Could not complete ' + type + '. Reopen the popup on the form tab and retry.';
+            output.textContent = 'Could not reach the form. Reopen the extension on the original tab.';
         }
     }
 }

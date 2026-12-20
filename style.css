@@ -78,3 +78,24 @@ body:not(.dashboard) #vault:has(#locked[hidden]){padding:0;border:none}
 #usage small{margin-top:5px}
 #order{width:100%}
 @media print{#paging{display:none!important}}
+#guide{padding:10px 12px;background:var(--bg);border-radius:10px;margin:0 0 14px}
+#guide summary{color:var(--accent)}
+#guide ol{padding-left:20px;font-size:13px}
+#guide li+li{margin-top:6px}
+#guide li::marker{font-weight:700;color:var(--accent)}
+#controls{justify-content:flex-start;flex-wrap:wrap}
+#clear{margin-left:auto}
+#countdown{font-variant-numeric:tabular-nums}
+#status:empty,#notice:empty{display:none}
+#status,#notice{line-height:1.5;overflow-wrap:anywhere}
+#choices:not([hidden])~#status:not(:empty),#notice[data-tone=error]{padding:10px 12px;border-left:3px solid currentColor;background:var(--bg);border-radius:6px}
+#choices:not([hidden])~#status:not(:empty){color:var(--accent)}
+#notice[data-tone=error]{color:var(--danger)}
+#locked label[for]{font-weight:600;font-size:13px;margin-bottom:5px}
+#filePanel{padding:12px;border:1px solid var(--edge);border-radius:10px}
+#filePanel b{font-size:13px}
+button[aria-busy=true]{cursor:progress;opacity:.8}
+button[aria-busy=true]::before{content:"";display:inline-block;vertical-align:-2px;margin-right:8px;width:11px;height:11px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){button[aria-busy=true]::before{animation:none}}
+@media screen and (max-width:540px){.dashboard main{margin:0 auto}.dashboard section{padding:16px}.dashboard .library{margin-top:14px}}
