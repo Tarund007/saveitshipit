@@ -10,6 +10,7 @@ function unsupported(url) {
 const output = $('result');
 let generation = 0, pending, origin = '';
 function format(s) {
+    $('limits').hidden = s.fields.length < 100 && !s.fields.some((f)=>f.value.length >= 4000 || f.label.length >= 200);
     $('why').hidden = !s.excluded;
     $('whyCount').textContent = s.excluded + ' excluded · Why?';
     $('whyList').textContent = s.excluded ? explain(s) : '';
@@ -139,7 +140,12 @@ async function run(mode, selection = -1) {
             return;
         }
         const { files = [], positions = [], ...answers } = s;
+        if (!answers.fields.length && !files.length) {
+            output.textContent = format(s) + '\nNo answers or files available to save.';
+            return;
+        }
         pending = answers;
+        expire(Date.now() + 120000);
         const documentId = response.documentId;
         if (documentId && files.length) {
             fileSource = {
@@ -158,7 +164,7 @@ async function run(mode, selection = -1) {
         output.textContent = format(s);
         if (documentId && positions.length === s.fields.length) interactive(s, positions, ticket, tab.id, documentId);
         showControls(false);
-        $('status').textContent = 'Preview only. Save an encrypted copy below.';
+        $('status').textContent = 'Preview expires in 2 minutes. Save an encrypted copy below.';
     } catch  {
         if (current === generation) output.textContent = 'Cannot access this page.';
     }
@@ -179,9 +185,21 @@ export function selectedFile() {
         }
     };
 }
+function expire(deadline) {
+    expiresAt = deadline;
+    expiry = window.setTimeout(()=>{
+        reset();
+        output.textContent = 'Review expired. Capture again to save a copy.';
+    }, Math.max(0, deadline - Date.now()));
+}
 function reset() {
+    for (const id of [
+        'pass',
+        'repeat'
+    ])$(id).value = '';
     stopLocator?.();
     stopLocator = undefined;
+    $('limits').hidden = true;
     $('locHint').hidden = true;
     $('why').hidden = true;
     $('why').open = false;
@@ -288,10 +306,7 @@ async function action(type) {
             $('attest').hidden = !!record.userAttested || !!record.armed;
             showControls(!!record.armed);
             $('status').textContent = record.armed ? 'Partial preview. Watching until expiry.' : (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + ' Save below to keep a copy.';
-            expiry = window.setTimeout(()=>{
-                reset();
-                output.textContent = 'Review expired.';
-            }, Math.max(0, record.expires - Date.now()));
+            expire(record.expires);
         } else if (type === 'attest') {
             await action('read');
         } else output.textContent = type === 'arm' ? 'Watching for 30 seconds. Submit, then reopen here within 2 minutes to review and save.' : 'Cleared.';

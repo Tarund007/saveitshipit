@@ -79,5 +79,8 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.get_by_text("All saved copies deleted.").wait_for()
         assert ui.evaluate("async () => (await import('./vault.js')).store('getAllKeys')")==["header"]
         print("PASS vault reopen, incorrect password, lock and bulk deletion")
+        ui.goto(worker.url.split("/dist/")[0] + "/check.html")
+        ui.locator("#result").filter(has_text="5 of 5 checks passed").wait_for(timeout=15000)
+        print("PASS installed self-checks")
     finally:
         ctx.close()

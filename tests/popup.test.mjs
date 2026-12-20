@@ -35,7 +35,9 @@ test('popup binds user report and cleanup to reviewed record',async()=>{
  assert.equal(elements.controls.hidden,false);
  assert.equal(elements.review.hidden,false);
  assert.doesNotMatch(elements.result.textContent,/Demo/);
+ elements.pass.value='demo';
  await click('clear');
+ assert.equal(elements.pass.value,'');
  assert.equal(elements.why.hidden,true);assert.equal(elements.whyList.textContent,'');
  assert.equal(elements.result.textContent,'Cleared.');
  globalThis.chrome.runtime.sendMessage=async()=>({ok:true,watching:true});
@@ -44,4 +46,26 @@ test('popup binds user report and cleanup to reviewed record',async()=>{
  await click('watch');assert.match(elements.result.textContent,/waiting/);
  globalThis.chrome.tabs.query=async()=>[{id:2,url:"chrome://extensions/"}];
  await click("watch");assert.match(elements.result.textContent,/Chrome internal/);
+});
+
+test('manual review expires, warns about limits and clears credentials',async()=>{
+ const popup=await import('../dist/popup.js');
+ const el=id=>document.getElementById(id);
+ const original=window.setTimeout;
+ let expire;
+ try{
+  window.setTimeout=(fn,ms)=>{assert.ok(ms>119000&&ms<=120000);expire=fn};
+  chrome.tabs.query=async()=>[{id:1,url:'https://example.test'}];
+  chrome.scripting={executeScript:async()=>[{result:{status:'preview',excluded:0,fields:[{label:'Notes',value:'x'.repeat(4000)}]}}]};
+  el('capture').onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(popup.reviewed());
+  assert.equal(el('limits').hidden,false);
+  el('repeat').value='demo';
+  expire();
+  assert.equal(el('repeat').value,'');
+  assert.equal(popup.reviewed(),undefined);
+  assert.ok(el('limits').hidden&&el('save').hidden);
+  assert.match(el('result').textContent,/expired/);
+ }finally{window.setTimeout=original}
 });

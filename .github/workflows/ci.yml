@@ -11,7 +11,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --ignore-scripts
-      - run: npm run build
+      - run: npm run build -- --noEmit
       - run: npm test
       - uses: actions/setup-python@v5
         with:
@@ -21,3 +21,10 @@ jobs:
       - run: python tests/installed.py
       - run: python tests/browser.py
       - run: python tests/custom.py
+      - name: Rebuild and verify TypeScript output
+        run: |
+          npm run build
+          npm test
+          python tests/installed.py
+          python tests/browser.py
+          python tests/custom.py

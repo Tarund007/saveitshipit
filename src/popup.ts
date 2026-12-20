@@ -9,6 +9,7 @@ function unsupported(url?:string){return !!url && !/^https?:/i.test(url)}
 const output=$('result');
 let generation=0, pending:Snapshot|undefined, origin='';
 function format(s:Snapshot){
+ $('limits').hidden=s.fields.length<100&&!s.fields.some(f=>f.value.length>=4000||f.label.length>=200);
  $('why').hidden=!s.excluded;
  $('whyCount').textContent=s.excluded+' excluded · Why?';
  $('whyList').textContent=s.excluded?explain(s):'';
@@ -74,7 +75,12 @@ async function run(mode:'manual'|'watch',selection=-1){
  if(!s){output.textContent='No submission observed.';return;}
  if(s.candidates?.length){output.textContent='Choose one form.';s.candidates.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>void run('manual',i);$('forms').append(b);});return;}
  const {files=[],positions=[],...answers}=s as Snapshot & {files?:FileChoice[];positions?:number[]};
+ if(!answers.fields.length&&!files.length){
+  output.textContent=format(s)+'\nNo answers or files available to save.';
+  return;
+ }
  pending=answers;
+ expire(Date.now()+120000);
  const documentId=(response as {documentId?:string}).documentId;
  if(documentId && files.length){
   fileSource={tabId:tab.id,documentId,files};
@@ -89,7 +95,7 @@ async function run(mode:'manual'|'watch',selection=-1){
  output.textContent=format(s);
  if(documentId&&positions.length===s.fields.length)interactive(s,positions,ticket,tab.id,documentId);
  showControls(false);
- $('status').textContent='Preview only. Save an encrypted copy below.';
+ $('status').textContent='Preview expires in 2 minutes. Save an encrypted copy below.';
  }catch{if(current===generation)output.textContent='Cannot access this page.';}
 }
 let nonce:string|undefined;
@@ -101,8 +107,17 @@ export function selectedFile(){
  const file=source?.files.find(f=>f.id===($('fileChoice') as HTMLSelectElement).value);
  if(file && source)return {file,target:{tabId:source.tabId,documentIds:[source.documentId]}};
 }
+function expire(deadline:number){
+ expiresAt=deadline;
+ expiry=window.setTimeout(()=>{
+  reset();
+  output.textContent='Review expired. Capture again to save a copy.';
+ },Math.max(0,deadline-Date.now()));
+}
 function reset(){
+ for(const id of ['pass','repeat'])($(id) as HTMLInputElement).value='';
  stopLocator?.();stopLocator=undefined;
+ $('limits').hidden=true;
  $('locHint').hidden=true;
  $('why').hidden=true;
  ($('why') as HTMLDetailsElement).open=false;
@@ -171,7 +186,7 @@ async function action(type:string){
    showControls(!!record.armed);
    $('status').textContent=record.armed?'Partial preview. Watching until expiry.':(record.userAttested?'Success reported by you.':'Attempt only. Delivery unknown.')+
     ' Save below to keep a copy.';
-   expiry=window.setTimeout(()=>{reset();output.textContent='Review expired.'},Math.max(0,record.expires-Date.now()));
+   expire(record.expires);
   }else if(type==='attest'){
    await action('read');
   }else output.textContent=type==='arm'?'Watching for 30 seconds. Submit, then reopen here within 2 minutes to review and save.':'Cleared.';
