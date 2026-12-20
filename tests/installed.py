@@ -17,10 +17,11 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         worker = next((w for w in ctx.service_workers if ours(w)), None)
         if not worker:
             worker = ctx.wait_for_event("serviceworker", predicate=ours, timeout=20000)
-        assert worker.evaluate("chrome.runtime.getManifest().version") == manifest["version"]
         ui = ctx.new_page()
         ui.goto(worker.url.split("/dist/")[0] + "/popup.html")
         ui.locator("#capture").wait_for(timeout=5000)
+        assert ui.evaluate("chrome.runtime.getManifest().version") == manifest["version"]
+        ui.wait_for_function("async () => !!(await chrome.alarms.get('expiry'))", timeout=5000)
         assert ui.locator("#vault").is_hidden()
         assert ui.locator("#watch").is_visible()
         assert ui.locator("#controls").is_hidden()
