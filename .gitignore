@@ -4,3 +4,13 @@ __pycache__/
 *.pyc
 .env*
 *.zip
+
+# Keep local testing and vault exports out of version control.
+*.sisbackup
+saveitshipit-*.json
+*.pem
+*.key
+*.p12
+*.crx
+playwright-report/
+test-results/
