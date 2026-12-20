@@ -438,8 +438,8 @@ async function saveCopy(active){
   if(!active())return;
   if(reviewed()?.snapshot===copy.snapshot){
     discardPreview(true);
-    el('status').focus();
     el('status').textContent='Saved to vault. '+(count?count+(count===1?' file':' files')+' included. ':'')+'Encrypted on this device.';
+    el('status').focus();
   }
   note('');
 }
