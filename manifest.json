@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "options_page": "check.html",
   "name": "saveitshipit",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "Local-first form capture prototype",
   "permissions": [
     "activeTab",

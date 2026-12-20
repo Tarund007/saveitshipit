@@ -19,6 +19,7 @@ async function run(mode:'manual'|'watch',selection=-1){
 let nonce:string|undefined;
 let expiry:number|undefined;
 function reset(){
+ attested=false; expiresAt=Infinity;
  clearTimeout(expiry);
  pending=undefined;
  nonce=undefined;
@@ -47,6 +48,7 @@ async function action(type:string){
     return;
    }
    nonce=record.nonce;
+   pending=record.snapshot; origin=record.origin; attested=!!record.userAttested; expiresAt=record.expires;
    output.textContent=record.origin+'\n'+JSON.stringify(record.snapshot,null,2);
    $('attest').hidden=!!record.userAttested;
    $('approve').hidden=!!record.accepted;
@@ -79,3 +81,13 @@ $('mode').onchange=()=>{
  $('watch').hidden=consent.mode==='manual';
  if(consent.mode==='manual')reset();
 };
+let attested=false, expiresAt=Infinity;
+export function reviewed(){
+ if(!pending?.fields.length || Date.now()>=expiresAt)return;
+ return {snapshot:pending,origin,userAttested:attested};
+}
+export function discardPreview(){
+ reset();
+ accepted=[];
+ consent.clear();
+}

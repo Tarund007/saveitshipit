@@ -27,5 +27,36 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         reply = ui.evaluate("chrome.runtime.sendMessage({type:'read',tabId:1})")
         assert reply["ok"] is False
         print("PASS worker, popup markup, empty session, alarm and rejected tab request")
+        ui.set_default_timeout(8000)
+        password = "demo-only-passphrase"
+        ui.fill("#pass", password)
+        ui.fill("#repeat", password)
+        ui.click("#unlock")
+        ui.wait_for_selector("#lock")
+        # Seed a synthetic observation only in this disposable test profile.
+        ui.evaluate("""async () => {
+            const {store,seal,derive}=await import('./vault.js');
+            const h=await store('get','header');
+            const k=await derive('demo-only-passphrase',h.salt);
+            await store('add',await seal(k,'a',{answer:'Example value'}),'a');
+        }""")
+        ui.reload()
+        ui.fill("#pass", password+"x")
+        ui.click("#unlock")
+        ui.get_by_text("Could not complete",exact=False).wait_for()
+        assert ui.is_hidden("#unlocked")
+        ui.fill("#pass", password)
+        ui.click("#unlock")
+        ui.get_by_text("View copy 1").click()
+        ui.locator("#records pre").filter(has_text="Example value").wait_for()
+        ui.click("#lock")
+        assert ui.locator("#records").inner_text()==""
+        ui.fill("#pass",password)
+        ui.click("#unlock")
+        ui.once("dialog",lambda dialog: dialog.accept())
+        ui.click("#erase")
+        ui.get_by_text("All saved copies deleted.").wait_for()
+        assert ui.evaluate("async () => (await import('./vault.js')).store('getAllKeys')")==["header"]
+        print("PASS vault reopen, incorrect password, lock and bulk deletion")
     finally:
         ctx.close()
