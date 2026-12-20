@@ -72,3 +72,9 @@ body:not(.dashboard) #vault:has(#locked[hidden]){padding:0;border:none}
 #fileChoice label{justify-content:flex-start;overflow-wrap:anywhere;color:var(--ink);margin:5px 0;cursor:pointer}
 #fileChoice input{width:auto;flex:none;margin:0;accent-color:#25835b}
 #offer{margin:0 0 16px}#offer label{justify-content:flex-start;color:var(--ink);cursor:pointer}#enableQuick{width:auto;margin:0}#disableQuick{margin:12px 0}
+#paging{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+#paging button:disabled{opacity:.5;cursor:default}
+#usage{margin:20px 0 12px;padding:12px;border-radius:10px;background:var(--bg)}
+#usage small{margin-top:5px}
+#order{width:100%}
+@media print{#paging{display:none!important}}

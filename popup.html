@@ -50,10 +50,12 @@
 <div class="line"><button id="lock">Lock</button></div>
 <div class="library"><aside>
 <label for="search">Saved copies</label>
-<input type="search" id="search" placeholder="Search website, question or answer" autocomplete="off" spellcheck="false">
+<input type="search" id="search" placeholder="Search forms, answers or files" autocomplete="off" spellcheck="false">
 <small id="count" aria-live="polite"></small>
 <label for="filter">Type</label><select id="filter"><option value="all">All copies</option><option value="preview">Previews</option><option value="attempted">Submission attempts</option></select>
-</aside><div><div id="records"></div><p id="empty" hidden></p></div></div>
+<label for="order">Sort by</label><select id="order"><option value="newest">Newest first</option><option value="largest">Largest first</option></select>
+<div id="usage"><b id="size"></b><small id="fileTotal"></small><small id="capacity"></small></div>
+</aside><div><nav id="paging" aria-label="Saved forms" hidden><button id="prev">Previous</button><small id="page" aria-live="polite"></small><button id="next">Next</button></nav><div id="records"></div><p id="empty" hidden></p></div></div>
 <button id="backup">Download encrypted backup</button>
 <small>Includes all saved forms and files, up to 64 MiB. Keep your passphrase. Quick Unlock stays on this device.</small>
 <button hidden id="disableQuick">Disable Quick Unlock</button>

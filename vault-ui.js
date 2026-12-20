@@ -7,7 +7,7 @@ let promptController;
 import {explain} from './dist/exclusions.js';
 import {readSelected,encryptFile,decryptFile,safeName} from './pdf.js';
 import {attachOnce,ensureInbox,newEnvelope,recordKey,unlockInbox} from './vault.js';
-import {describe,matches} from './history.js';
+import {describe,pageOf,payloadSize,formatSize} from './history.js';
 import {random,derive,seal,open,store} from './vault.js';
 import {resume,reviewed,discardPreview,selectedFiles} from './dist/popup.js';
 const el=id=>document.getElementById(id);
@@ -41,7 +41,7 @@ function task(fn) {
     busy=true;
     const version=epoch;
     try{await fn(()=>version===epoch)}
-    catch{if(version===epoch)note('Could not complete. Check the passphrase and local storage.')}
+    catch(error){if(version===epoch)note(error?.name==='QuotaExceededError'?'Storage full. Free space and try again.':'Could not complete. Check the passphrase and local storage.')}
     finally{busy=false}
   };
 }
@@ -62,28 +62,45 @@ const channel=new BroadcastChannel('vault-updates');
 channel.onmessage=()=>{if(key)lock()};
 const root=el('records');
 const search=el('search');
-let entries=[];
+let entries=[],page=0,failed=0;
 function clearList(){
  entries=[];
+ page=failed=0;
+ el('order').value='newest';
+ el('paging').hidden=true;
+ for(const id of ['page','size','fileTotal','capacity','empty'])el(id).textContent='';
  root.replaceChildren();
  search.value='';
  el('filter').value='all';
  el('management').open=false;
  el('count').textContent='';
 }
-function filter(){
- let shown=0;
- for(const {item,row} of entries){
-  row.hidden=!matches(item,search.value) || (el('filter').value!=='all' && item.kind!==el('filter').value);
-  if(!row.hidden)shown++;
- }
- el('count').textContent=entries.length?shown+' of '+entries.length+(entries.length===1?' copy':' copies'):'No saved copies yet.';
- el('management').hidden=!entries.length;
- el('empty').hidden=shown>0;
+function storageSummary(){
+ const bytes=entries.reduce((sum,e)=>sum+e.size,0);
+ const files=entries.reduce((sum,e)=>sum+e.item.fileCount,0);
+ el('size').textContent=formatSize(bytes)+' encrypted data';
+ el('fileTotal').textContent=files+(files===1?' attachment':' attachments')+' across readable copies';
+ el('capacity').textContent=failed?'Unreadable copies excluded. Backup unavailable.':
+  bytes>=limit?'Over the 64 MiB backup limit.':
+  bytes>=limit*0.9?'Near the 64 MiB backup limit. Archive overhead adds space.':'Excludes vault and database overhead.';
+}
+function filter(requested=0){
+ const result=pageOf(entries,search.value,el('filter').value,el('order').value,requested);
+ page=result.page;
+ root.replaceChildren();
+ for(const entry of result.rows)render(entry);
+ el('paging').hidden=result.pages<2;
+ el('prev').disabled=page===0;
+ el('next').disabled=page+1>=result.pages;
+ el('page').textContent=result.pages?'Page '+(page+1)+' of '+result.pages:'';
+ el('count').textContent=entries.length?result.total+' of '+entries.length+(entries.length===1?' copy':' copies'):'No saved copies yet.';
+ el('management').hidden=!entries.length&&!failed;
+ el('empty').hidden=result.total>0;
  el('empty').textContent=entries.length?'No matches. Try another search or type.':'Your encrypted copies will appear here.';
 }
-search.oninput=filter;
-el('filter').onchange=filter;
+search.oninput=el('filter').onchange=el('order').onchange=()=>filter();
+el('prev').onclick=()=>filter(page-1);
+el('next').onclick=()=>filter(page+1);
 function node(tag,text){
  const element=document.createElement(tag);
  element.textContent=text;
@@ -137,15 +154,20 @@ function attachmentPanel(id,copy,body){
    channel.postMessage('changed');
    if(!active())return;
    copy.attachment=meta;
-   add.remove();pick.remove();
-   attachmentPanel(id,copy,body);
+   const entry=entries.find(e=>e.id===id);
+   if(entry){
+    entry.item=describe(copy);
+    entry.size=payloadSize({...envelope,pdf});
+    storageSummary();
+    filter(page);
+   }
    note('File encrypted and attached.');
   }catch{if(active())note('File not attached. Check storage and whether this copy still exists.')}
  });
  body.append(add,pick);
 }
 
-function render(id,copy,item){
+function render({id,copy,item,size}){
  const row=document.createElement('article');
  const view=node('button',item.origin);
  view.title='Show or hide answers';
@@ -189,32 +211,40 @@ function render(id,copy,item){
    if(!confirm('Delete this encrypted copy permanently?'))return;
    await store('delete',id);
    channel.postMessage('changed');
-   if(valid()){row.remove();entries=entries.filter(e=>e.row!==row);filter();note('Copy deleted.')}
+   if(valid()){entries=entries.filter(e=>e.id!==id);storageSummary();filter(page);note('Copy deleted.')}
   });
   body.append(remove);
  };
- row.append(view,node('small',item.time+' · '+item.status+' · '+item.fields.length+' answers'),body);
+ row.append(view,node('small',item.time+' · '+item.status+' · '+item.fields.length+' answers · '+formatSize(size)),body);
  root.append(row);
- entries.push({row,item});
+
 }
 async function list(active){
  if(!dashboard)return;
  clearList();
- const ids=await store('getAllKeys');
+ const ids=(await store('getAllKeys')).filter(id=>id!=='header');
  const copies=[];
- let failed=0;
- for(const id of ids.filter(x=>x!=='header')){
-  if(!active())return;
-  try{
-   const box=await store('get',id);
-   if(!active())return;
-   const copy=await open(await recordKey(key,privateKey,id,box),id,box);
-   copies.push({id,copy,item:describe(copy)});
-  }catch{failed++}
+ let cursor=0,errors=0;
+ async function readNext(){
+  while(active()&&cursor<ids.length){
+   const id=ids[cursor++];
+   try{
+    const box=await store('get',id);
+    if(!active())return;
+    const record=await recordKey(key,privateKey,id,box);
+    if(!active())return;
+    const copy=await open(record,id,box);
+    if(!active())return;
+    copies.push({id,copy,item:describe(copy),size:payloadSize(box),date:Date.parse(copy.savedAt)||0});
+   }catch{errors++}
+  }
  }
+ // Bound concurrent reads because each record can include large encrypted files.
+ await Promise.all([readNext(),readNext()]);
  if(!active())return;
- copies.sort((a,b)=>Date.parse(b.copy.savedAt)-Date.parse(a.copy.savedAt));
- for(const {id,copy,item} of copies)render(id,copy,item);
+ entries=copies.sort((a,b)=>b.date-a.date||a.id.localeCompare(b.id));
+ failed=errors;
+ storageSummary();
  filter();
  if(failed)note(failed+' unreadable copies omitted. Delete all also removes unreadable copies.');
 }
@@ -378,7 +408,7 @@ el('erase').onclick=task(async active=>{
   if(!key||!confirm('Permanently delete ALL saved copies? Your passphrase stays unchanged.'))return;
   await store('delete',IDBKeyRange.upperBound('header',true));
   channel.postMessage('changed');
-  if(active()){clearList();filter();note('All saved copies deleted.')}
+  if(active()){clearList();storageSummary();filter();note('All saved copies deleted.')}
 });
 setup().catch(()=>note('Browser storage unavailable.'));
 el('backup').onclick=task(async active=>{

@@ -1,4 +1,4 @@
-# saveitshipit 0.5.4 · Chrome prototype
+# saveitshipit 0.5.5 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -71,3 +71,8 @@ During the next two minutes the extension warns if the latest save has the same 
 
 ## 0.5.4 — form boundaries
 Native form previews and submission attempts use the browser’s associated controls, including dynamically linked inputs outside the form. The privacy filter checks group labels referenced by aria-labelledby. A group or input can still be mislabeled. Review all answers and checked attachments. Custom widgets without standard semantics, embedded frames, shadow DOM and site-managed file uploads may be missed. Synthetic Chromium fixtures do not certify compatibility with live providers.
+
+## 0.5.5 — dashboard performance and storage
+Search covers all readable copies, including attachment names. The dashboard renders 20 rows per page and reads at most two records at a time. Unlock still reads every record and keeps decrypted answers in memory for searching until lock. Attachments remain encrypted until needed. Large vaults can still take time to open.
+
+Largest first sorts by encrypted payload size. Totals include record and attachment ciphertext, IVs and wrapped keys, excluding the vault header, database overhead and unreadable records. This is not the browser quota or an exact backup size. The dashboard warns at 90% of the 64 MiB archive limit. Nothing is deleted automatically.

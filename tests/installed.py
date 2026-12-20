@@ -153,6 +153,43 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.click("#unlock")
         ui.get_by_text("2 of 2 copies").wait_for()
         print("PASS virtual device quick unlock, removal and passphrase fallback")
+        ui.get_by_text("3 attachments across readable copies").wait_for()
+        ui.fill("#search","photo.png")
+        ui.get_by_text("1 of 2 copies").wait_for()
+        ui.click("#lock")
+        assert not ui.locator("#usage").text_content().strip()
+        await_seed="""async () => {
+            const {store,derive,seal}=await import('./vault.js');
+            const header=await store('get','header');
+            const k=await derive('demo-only-passphrase',header.salt);
+            for(let i=0;i<59;i++){
+                const id='b'+i;
+                const copy={origin:'https://batch'+i+'.example',savedAt:new Date(1000000+i).toISOString(),
+                  snapshot:{status:'preview',fields:[{label:'City',value:i===0?'UniqueTarget':'demo'}]}};
+                await store('add',await seal(k,id,copy),id);
+            }
+        }"""
+        ui.evaluate(await_seed)
+        ui.fill("#pass",password)
+        ui.click("#unlock")
+        ui.get_by_text("61 of 61 copies").wait_for()
+        assert ui.locator("#records article").count()==20
+        ui.select_option("#order","largest")
+        assert "locked.example" in ui.locator("#records article").first.inner_text()
+        ui.select_option("#order","newest")
+        ui.fill("#search","UniqueTarget")
+        ui.get_by_text("1 of 61 copies").wait_for()
+        ui.fill("#search","")
+        for _ in range(3):
+            ui.click("#next")
+        ui.get_by_text("Page 4 of 4").wait_for()
+        assert ui.locator("#records article").count()==1
+        ui.locator("#records article > button").click()
+        ui.once("dialog",lambda dialog: dialog.accept())
+        ui.get_by_role("button",name="Delete copy",exact=True).click()
+        ui.get_by_text("Page 3 of 3").wait_for()
+        assert ui.locator("#records article").count()==20
+        print("PASS 61-copy paging, file search, storage summary, sorting and deletion")
         ui.once("dialog",lambda dialog: dialog.accept())
         ui.click("#management summary")
         ui.click("#erase")
