@@ -1,4 +1,4 @@
-# saveitshipit 0.4.2 · Chrome prototype
+# saveitshipit 0.4.3 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -18,5 +18,10 @@ Open dashboard launches a separate tab. Unlock it separately. Question text, ori
 
 Click a site name to expand an entry. Export JSON downloads plaintext. Print / Save PDF opens the browser print dialog for that entry only. Select Save as PDF and disable browser headers and footers if desired. Keep exports private. They are outside the encrypted vault and remain after deleting a saved copy.
 
-## 0.4.2
+## 0.4.3
 Search, export and deletion live in Open dashboard. The popup focuses on preview, watch and encrypted save. Watching injects a one-shot listener only on the current page. It sends an attempt to the worker with a single-use ticket. The worker checks the extension, top frame, tab, origin and ticket. A received attempt can survive same-origin navigation. Fast redirects may still race delivery. Changing origin discards the attempt. No redirect proves delivery.
+
+## 0.4.3 — experimental Google Forms
+On a disposable Google Form you control, open Capture settings and choose Watch this Google Form. Consent lasts two minutes in the current tab, limited to the same docs.google.com form ID. Only English Next and Submit clicks on supported controls qualify. Clear revokes the session. The temporary listener can remain until timeout, but the worker rejects revoked tickets. No new host permissions, permanent trust or automatic disk writes.
+
+Use Review before saving. A Next click records a partial preview. A Submit click is an attempt, even when validation fails. Repeated sections are identified by question IDs or headings, falling back to labels. Revisiting a section replaces that section and removes subsequent sections to avoid retaining stale branches. Identical sections can collide. Unanswered sections, other languages, grids, uploads, keyboard-only submissions and quick redirects may be missed. The limit is 100 answers. Avoid real or sensitive data. The browser integration still needs live validation.

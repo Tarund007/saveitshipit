@@ -43,6 +43,9 @@ async function action(type:string){
   const reply=await request(type);
   if(current!==generation)return;
   if(reply.restricted||reply.code==='restricted'){output.textContent=restricted;return;}
+  if(reply.code==='unsupported'){output.textContent='Open a Google Forms response page to use this option.';return;}
+  if(reply.code==='different'){output.textContent='The form changed. The previous watch was discarded.';return;}
+  if(reply.google){output.textContent=reply.watching?'Already watching this form. Select Review.':'Watching this Google Form for 2 minutes. Use Next or Submit, then Review.';return;}
   if(reply.watching){output.textContent='Already watching. Submit before the original 30 seconds end, then select Review.';return;}
   if(reply.code==='pending'){output.textContent='An answer is waiting. Select Review to see it or Clear to discard it.';return;}
   if(reply.code==='expired'){reset();output.textContent='This review expired or changed. Select Review again.';return;}
@@ -55,10 +58,10 @@ async function action(type:string){
    }
    nonce=record.nonce;
    pending=record.snapshot; origin=record.origin; attested=!!record.userAttested; expiresAt=record.expires;
-   output.textContent=record.origin+'\n'+format(record.snapshot);
-   $('attest').hidden=!!record.userAttested;
-   $('approve').hidden=!!record.accepted;
-   $('status').textContent=(record.userAttested?'Success reported by you.':'Attempt only. Delivery unknown.')+
+   output.textContent=(record.pageCount?'Sections captured: '+record.pageCount+'\n':'')+record.origin+'\n'+format(record.snapshot);
+   $('attest').hidden=!!record.userAttested||!!record.armed;
+   $('approve').hidden=!!record.accepted||!!record.armed;
+   $('status').textContent=record.armed?'Partial preview. Watching until expiry.':(record.userAttested?'Success reported by you.':'Attempt only. Delivery unknown.')+
     (record.accepted?' Accepted temporarily.':'');
    expiry=window.setTimeout(()=>{reset();output.textContent='Review expired.'},Math.max(0,record.expires-Date.now()));
   }else if(type==='approve'||type==='attest'){
@@ -69,6 +72,9 @@ async function action(type:string){
  }
 }
 $('capture').onclick=()=>void run('manual');
+$('trust').onclick=()=>{
+ if(confirm('Watch Next and Submit on this Google Form for 2 minutes? Answers stay in temporary memory until you explicitly save a copy.'))void action('trust');
+};
 $('watch').onclick=()=>void action('arm');
 $('review').onclick=()=>void action('read');
 $('attest').onclick=()=>void action('attest');
@@ -84,7 +90,7 @@ $('approve').onclick=()=>{
 $('clear').onclick=()=>{accepted=[];consent.clear();void action('clear');};
 $('mode').onchange=()=>{
  consent.mode=($('mode') as HTMLSelectElement).value as Mode;
- $('watch').hidden=consent.mode==='manual';
+ $('trust').hidden=$('watch').hidden=consent.mode==='manual';
  if(consent.mode==='manual')reset();
 };
 let attested=false, expiresAt=Infinity;

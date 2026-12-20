@@ -104,6 +104,18 @@ async function action(type) {
             output.textContent = restricted;
             return;
         }
+        if (reply.code === 'unsupported') {
+            output.textContent = 'Open a Google Forms response page to use this option.';
+            return;
+        }
+        if (reply.code === 'different') {
+            output.textContent = 'The form changed. The previous watch was discarded.';
+            return;
+        }
+        if (reply.google) {
+            output.textContent = reply.watching ? 'Already watching this form. Select Review.' : 'Watching this Google Form for 2 minutes. Use Next or Submit, then Review.';
+            return;
+        }
         if (reply.watching) {
             output.textContent = 'Already watching. Submit before the original 30 seconds end, then select Review.';
             return;
@@ -133,10 +145,10 @@ async function action(type) {
             origin = record.origin;
             attested = !!record.userAttested;
             expiresAt = record.expires;
-            output.textContent = record.origin + '\n' + format(record.snapshot);
-            $('attest').hidden = !!record.userAttested;
-            $('approve').hidden = !!record.accepted;
-            $('status').textContent = (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + (record.accepted ? ' Accepted temporarily.' : '');
+            output.textContent = (record.pageCount ? 'Sections captured: ' + record.pageCount + '\n' : '') + record.origin + '\n' + format(record.snapshot);
+            $('attest').hidden = !!record.userAttested || !!record.armed;
+            $('approve').hidden = !!record.accepted || !!record.armed;
+            $('status').textContent = record.armed ? 'Partial preview. Watching until expiry.' : (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + (record.accepted ? ' Accepted temporarily.' : '');
             expiry = window.setTimeout(()=>{
                 reset();
                 output.textContent = 'Review expired.';
@@ -152,6 +164,9 @@ async function action(type) {
     }
 }
 $('capture').onclick = ()=>void run('manual');
+$('trust').onclick = ()=>{
+    if (confirm('Watch Next and Submit on this Google Form for 2 minutes? Answers stay in temporary memory until you explicitly save a copy.')) void action('trust');
+};
 $('watch').onclick = ()=>void action('arm');
 $('review').onclick = ()=>void action('read');
 $('attest').onclick = ()=>void action('attest');
@@ -171,7 +186,7 @@ $('clear').onclick = ()=>{
 };
 $('mode').onchange = ()=>{
     consent.mode = $('mode').value;
-    $('watch').hidden = consent.mode === 'manual';
+    $('trust').hidden = $('watch').hidden = consent.mode === 'manual';
     if (consent.mode === 'manual') reset();
 };
 let attested = false, expiresAt = Infinity;

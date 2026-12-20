@@ -1,5 +1,10 @@
-export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site) {
+export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site, formId, deadline) {
     const blocked = /password|passcode|secret|token|otp|\bpin\b|cvv|cvc|card|credit|debit|bank|account|routing|iban|aadhaar|aadhar|ssn|social.security|passport|tax.id|\bpan\b|security.code|medical|health|one.time|credential|authentication|salary|income/i;
+    const secretValue = /(?:\d[ -]?){12,19}|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i;
+    function question(el) {
+        const item = el.closest('[role="listitem"]');
+        return item?.querySelector('[role="heading"]')?.textContent?.trim() || '';
+    }
     function read(root) {
         const fields = [];
         let excluded = 0;
@@ -27,13 +32,14 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
             ].includes(el.type) && !el.checked) continue;
             const referenced = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id)=>document.getElementById(id)?.textContent || '').join(' ').trim();
             const group = el.closest('fieldset,[role="group"],[role="radiogroup"], [role="listitem"]');
-            const context = group?.querySelector('legend,[role="heading"]')?.textContent || group?.getAttribute('aria-label') || '';
+            const context = question(el) || group?.querySelector('legend,[role="heading"]')?.textContent || group?.getAttribute('aria-label') || '';
             const label = [
                 context,
                 Array.from(el.labels ?? []).map((x)=>x.textContent ?? '').join(' ').trim() || el.getAttribute('aria-label') || referenced
             ].filter(Boolean).join(' — ');
-            if (!label || blocked.test([
+            if (!label || secretValue.test(label) || blocked.test([
                 label,
+                el.getAttribute('aria-label'),
                 el.name,
                 el.id,
                 el.autocomplete,
@@ -54,12 +60,19 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 value: value.slice(0, 4000)
             });
         }
-        for (const el of root.querySelectorAll('[role="radio"][aria-checked="true"],[role="checkbox"][aria-checked="true"]')){
-            if (fields.length >= 100 || !el.getClientRects().length || getComputedStyle(el).visibility !== 'visible' || el.getAttribute('aria-disabled') === 'true') continue;
+        for (const el of root.querySelectorAll('[role="radio"][aria-checked="true"],[role="checkbox"][aria-checked="true"],[role="listbox"] [role="option"][aria-selected="true"]')){
+            const control = el.closest('[role="listbox"]') || el;
+            if (el.matches('input,option') || el.closest('[aria-hidden="true"],[aria-disabled="true"]')) continue;
+            if (fields.length >= 100 || !control.getClientRects().length || getComputedStyle(control).visibility !== 'visible' || el.getAttribute('aria-disabled') === 'true') continue;
             const group = el.closest('[role="radiogroup"],[role="group"],[role="listitem"]');
-            const label = group?.getAttribute('aria-label') || group?.querySelector('[role="heading"]')?.textContent || '';
+            const label = question(el) || control.getAttribute('aria-labelledby')?.split(/\s+/).map((id)=>document.getElementById(id)?.textContent).join(' ').trim() || group?.getAttribute('aria-label') || group?.querySelector('[role="heading"]')?.textContent || '';
             const value = el.getAttribute('aria-label') || el.textContent || '';
-            if (!label || !value || blocked.test(label + ' ' + value) || /\b(?:\d[ -]?){12,19}\b/.test(value)) {
+            if (!label || !value || secretValue.test(label + ' ' + value) || blocked.test([
+                label,
+                value,
+                group?.getAttribute('aria-label'),
+                control.getAttribute('aria-label')
+            ].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)) {
                 excluded++;
                 continue;
             }
@@ -88,7 +101,36 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
     if (ticket) {
         if (location.origin !== site) return false;
         const runtime = globalThis.chrome.runtime;
+        const currentForm = ()=>location.origin === 'https://docs.google.com' && location.pathname.match(/^\/forms\/(?:u\/\d+\/)?d\/(e\/[\w-]+|[\w-]+)\/(?:viewform|formResponse)\/?$/)?.[1];
+        if (formId && currentForm() !== formId) return false;
+        const click = (event)=>{
+            if (deadline && Date.now() >= deadline) {
+                stop();
+                return;
+            }
+            if (!event.isTrusted || !(event.target instanceof Element) || currentForm() !== formId) return;
+            const button = event.target.closest('[role="button"],button');
+            if (!button || button.matches('[aria-disabled="true"],:disabled')) return;
+            const text = (button.getAttribute('aria-label') || button.textContent || '').trim().toLowerCase();
+            if (text !== 'next' && text !== 'submit') return;
+            const form = button.closest('form');
+            if (!form || !form.querySelector('[role="listitem"]')) return;
+            const snapshot = read(form);
+            const section = Array.from(form.querySelectorAll('[role="listitem"]')).slice(0, 100).map((item)=>item.getAttribute('data-item-id') || item.querySelector('[role="heading"]')?.textContent?.trim().slice(0, 150) || '');
+            const pageKey = section.some(Boolean) ? JSON.stringify(section) : '';
+            if (text === 'submit') {
+                snapshot.status = 'attempted';
+                stop();
+            }
+            void runtime.sendMessage({
+                type: 'step',
+                nonce: ticket,
+                snapshot,
+                pageKey
+            }).catch(()=>{});
+        };
         const stop = ()=>{
+            if (formId) document.removeEventListener('click', click, true);
             clearTimeout(timer);
             document.removeEventListener('submit', submit, true);
             window.removeEventListener('pagehide', stop);
@@ -104,11 +146,12 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 snapshot
             }).catch(()=>{});
         };
-        const timer = setTimeout(stop, 30000);
+        const timer = setTimeout(stop, formId ? Math.max(0, (deadline ?? Date.now() + 120000) - Date.now()) : 30000);
         window.addEventListener('pagehide', stop, {
             once: true
         });
-        document.addEventListener('submit', submit, true);
+        if (formId) document.addEventListener('click', click, true);
+        else document.addEventListener('submit', submit, true);
         return true;
     }
     return new Promise((resolve)=>{
