@@ -126,11 +126,13 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         const root = roots[selection >= 0 ? selection : 0] || document;
         const snapshot = read(root);
         if (!ticket) return snapshot;
+        let fileCount = 0;
         const files = [];
         const ids = globalThis.__sisFileIds ??= new WeakMap();
         for (const input of root.querySelectorAll('input[type=file]')){
             if (input.disabled || input.webkitdirectory) continue;
             for (const file of Array.from(input.files ?? [])){
+                fileCount++;
                 if (files.length >= 100) continue;
                 const id = ids.get(file) ?? crypto.randomUUID();
                 ids.set(file, id);
@@ -151,6 +153,7 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         return {
             ...snapshot,
             files,
+            fileCount,
             positions
         };
     }

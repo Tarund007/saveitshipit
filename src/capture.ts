@@ -64,11 +64,13 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   const snapshot=read(root);
   if(!ticket)return snapshot;
   // Only this isolated extension world sees the weak references. No bytes are read here.
+  let fileCount=0;
   const files:{id:string,name:string,size:number}[]=[];
   const ids:WeakMap<File,string>=(globalThis as any).__sisFileIds??=new WeakMap();
   for(const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')){
    if(input.disabled || input.webkitdirectory)continue;
    for(const file of Array.from(input.files??[])){
+    fileCount++;
     if(files.length>=100)continue;
     const id=ids.get(file)??crypto.randomUUID();
     ids.set(file,id);
@@ -78,7 +80,7 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   const world=globalThis as any;
   world.__sisPreview?.clear?.();
   world.__sisPreview={ticket,nodes,sequence:0};
-  return {...snapshot,files,positions};
+  return {...snapshot,files,fileCount,positions};
  }
  // Return immediately so the worker may suspend. The submit event wakes it.
  if(ticket){

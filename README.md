@@ -1,9 +1,9 @@
-# saveitshipit 0.5.0 · Chrome prototype
+# saveitshipit 0.5.1 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
 ## Popup
-Save this form opens a preview. Choose an optional file and use Save to vault to finish. Capture on submit watches for 30 seconds. Reopen on the same tab within two minutes and choose Review answers. More options includes Google Forms, manual recovery and clearing. A completed observation is cleared after saving on a best-effort basis. Partial Google Forms watches continue until cleared or expired.
+Save this form opens a preview. Review detected files and use Save to vault to finish. Capture on submit watches for 30 seconds. Reopen on the same tab within two minutes and choose Review answers. More options includes Google Forms, manual recovery and clearing. A completed observation is cleared after saving on a best-effort basis. Partial Google Forms watches continue until cleared or expired.
 
 ## Try the vault
 Create a unique passphrase of at least 12 characters and repeat it. There is no recovery. Preview a synthetic HTTP(S) form, inspect every field and click Save to vault. Open My saved forms, unlock and view the copy. Verify a wrong passphrase fails. Lock, or leave the popup idle for 60 seconds. Delete one copy or delete all copies after confirmation. Bulk deletion retains the passphrase. Clear removes temporary review data separately.
@@ -46,8 +46,11 @@ Manual previews expire after two minutes in an open popup. Closing the popup dis
 CI exercises the checked-in extension before rebuilding and testing the TypeScript output. Use dummy answers for a final toolbar check on Windows. In Save this form, verify the field highlights and select a small file. Save, reopen My saved forms and compare the downloaded file to the original. On a separate test form, use Capture on submit, submit within 30 seconds, reopen and review, then clear and verify there is no pending response. A submission attempt does not prove delivery. Check automatic locking after 60 idle seconds. Live site compatibility and toolbar grants require manual validation.
 
 ## Phase 5 beta — saving while locked
-Keep your Chrome profile, extension ID and folder. Unlock My saved forms once, or choose Enable and save on a preview. New users create a passphrase once. After setup, preview and select an optional file, then click Save to vault. Wait for confirmation before closing. Reading, downloading and deleting require an unlocked dashboard. The dashboard still locks after 60 idle seconds.
+Keep your Chrome profile, extension ID and folder. Unlock My saved forms once, or choose Enable and save on a preview. New users create a passphrase once. After setup, preview and review the checked files, then click Save to vault. Wait for confirmation before closing. Reading, downloading and deleting require an unlocked dashboard. The dashboard still locks after 60 idle seconds.
 
 The upgrade adds a public RSA-OAEP key and an encrypted private key to the existing header without rewriting saved copies. New records use fresh AES-GCM keys wrapped with RSA-OAEP (3072 bits, SHA-256) and bound to their record ID. Older records and files retain their original keys. Do not downgrade after upgrading. Earlier builds cannot read newer records.
 
 Anyone using this Chrome profile can add records while locked. Saved records do not authenticate the author or prove submission. This assumes trusted local extension storage. A malicious local change to the public key can compromise future saves, and damage to the header can make records unreadable. No recovery, sync or independent audit. Use synthetic data during beta.
+
+## 0.5.1 — automatic attachment selection
+Save this form counts accessible native file selections, including hidden upload inputs. Review the filenames before saving. The first 100 are listed, with files up to 10 MiB checked by default. Uncheck any to omit them. The combined limit is 25 MiB. No bytes are read until you request a save. If a checked file becomes unavailable, the whole save stops. Preview again to refresh the list after changing the form. Each file has its own authenticated ciphertext. Download files individually from My saved forms. JSON and print exports omit file contents. Watched submissions and sites that already discarded their file inputs still require manual attachment through the dashboard.

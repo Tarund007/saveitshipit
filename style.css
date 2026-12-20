@@ -68,3 +68,6 @@ body:not(.dashboard) #vault:has(#save[hidden]):has(#unlocked[hidden]){display:no
 body:not(.dashboard) #save:disabled{display:none}
 body:not(.dashboard) #vault:has(#locked[hidden])>.line{display:none}
 body:not(.dashboard) #vault:has(#locked[hidden]){padding:0;border:none}
+#fileChoice{max-height:145px;overflow:auto;margin:6px 0}
+#fileChoice label{justify-content:flex-start;overflow-wrap:anywhere;color:var(--ink);margin:5px 0;cursor:pointer}
+#fileChoice input{width:auto;flex:none;margin:0;accent-color:#25835b}

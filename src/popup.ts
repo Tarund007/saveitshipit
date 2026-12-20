@@ -74,7 +74,7 @@ async function run(mode:'manual'|'watch',selection=-1){
  const s=response?.result as Snapshot|null; origin=site;
  if(!s){output.textContent='No submission observed.';return;}
  if(s.candidates?.length){output.textContent='Choose one form.';s.candidates.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>void run('manual',i);$('forms').append(b);});return;}
- const {files=[],positions=[],...answers}=s as Snapshot & {files?:FileChoice[];positions?:number[]};
+ const {files=[],fileCount=files.length,positions=[],...answers}=s as Snapshot & {files?:FileChoice[];fileCount?:number;positions?:number[]};
  if(!answers.fields.length&&!files.length){
   output.textContent=format(s)+'\nNo answers or files available to save.';
   return;
@@ -83,13 +83,26 @@ async function run(mode:'manual'|'watch',selection=-1){
  expire(Date.now()+120000);
  const documentId=(response as {documentId?:string}).documentId;
  if(documentId && files.length){
-  fileSource={tabId:tab.id,documentId,files};
-  const select=$('fileChoice') as HTMLSelectElement;
-  for(const file of files){
-   const option=new Option(file.name+' · '+Math.ceil(file.size/1024)+' KB'+(file.size>10485760?' (too large)':''),file.id);
-   option.disabled=file.size>10485760;
-   select.add(option);
+  const rows=files.map(file=>{
+   const check=document.createElement('input');
+   check.type='checkbox';
+   check.disabled=file.size>10485760;
+   check.checked=!check.disabled;
+   const label=document.createElement('label');
+   const name=document.createElement('span');
+   name.textContent=file.name+' · '+Math.ceil(file.size/1024)+' KB'+(check.disabled?' (too large)':'');
+   label.append(check,name);
+   $('fileChoice').append(label);
+   check.onchange=update;
+   return {check,file};
+  });
+  fileSource={tabId:tab.id,documentId,rows};
+  function update(){
+   const n=selectedFiles().length;
+   $('fileCount').textContent=fileCount+(fileCount===1?' attachment':' attachments')+' detected · '+n+' included'+(fileCount>files.length?' · first 100 shown':'');
+   $('save').textContent=n?'Save to vault with '+n+(n===1?' file':' files'):'Save answers only';
   }
+  update();
   $('filePanel').hidden=false;
  }else $('fileHelp').hidden=false;
  output.textContent=format(s);
@@ -101,11 +114,13 @@ async function run(mode:'manual'|'watch',selection=-1){
 let nonce:string|undefined;
 let expiry:number|undefined;
 type FileChoice={id:string,name:string,size:number};
-let fileSource:{tabId:number,documentId:string,files:FileChoice[]}|undefined;
-export function selectedFile(){
+let fileSource:{tabId:number,documentId:string,rows:{check:HTMLInputElement,file:FileChoice}[]}|undefined;
+export function selectedFiles(){
  const source=fileSource;
- const file=source?.files.find(f=>f.id===($('fileChoice') as HTMLSelectElement).value);
- if(file && source)return {file,target:{tabId:source.tabId,documentIds:[source.documentId]}};
+ if(!source)return [];
+ return source.rows.filter(r=>r.check.checked&&!r.check.disabled).map(({file})=>({
+  file,target:{tabId:source.tabId,documentIds:[source.documentId]}
+ }));
 }
 function expire(deadline:number){
  expiresAt=deadline;
@@ -123,7 +138,8 @@ function reset(){
  ($('why') as HTMLDetailsElement).open=false;
  $('whyList').textContent='';
  fileSource=undefined;
- ($('fileChoice') as HTMLSelectElement).length=1;
+ $('fileChoice').replaceChildren();
+ $('save').textContent='Save to vault';
  $('filePanel').hidden=$('fileHelp').hidden=true;
  attested=false; expiresAt=Infinity;
  clearTimeout(expiry);
@@ -205,7 +221,7 @@ $('recover').onclick=$('review').onclick;
 $('stop').onclick=$('clear').onclick=()=>void action('clear');
 let attested=false, expiresAt=Infinity;
 export function reviewed(){
- if(!pending || (!pending.fields.length&&!selectedFile()) || Date.now()>=expiresAt)return;
+ if(!pending || (!pending.fields.length&&!selectedFiles().length) || Date.now()>=expiresAt)return;
  return {snapshot:pending,origin,userAttested:attested};
 }
 export function discardPreview(saved=false){

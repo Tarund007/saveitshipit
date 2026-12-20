@@ -87,10 +87,24 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         # Only the active-tab boundary is simulated. Use the real popup, IndexedDB and crypto.
         popup.evaluate("""() => {
             chrome.tabs.query=async()=>[{id:5,url:'https://locked.example/'}];
-            chrome.scripting.executeScript=async()=>[{result:{status:'preview',excluded:0,
-              fields:[{label:'Test',value:'Locked save'}]}}];
+            window.missing=true;
+            chrome.scripting.executeScript=async({args})=>args[0]==='manual'?
+              [{documentId:'demo',result:{status:'preview',excluded:0,
+              files:[{id:'a',name:'resume.pdf',size:1},{id:'b',name:'photo.png',size:1},
+                     {id:'c',name:'large.bin',size:10485761}],
+              fields:[{label:'Test',value:'Locked save'}]}}]:
+              [{result:window.missing&&args[0]==='b'?null:btoa(args[0])}];
         }""")
         popup.click("#capture")
+        popup.get_by_text("3 attachments detected · 2 included").wait_for()
+        assert popup.locator("#fileChoice input").nth(2).is_disabled()
+        popup.locator("#fileChoice input").first.uncheck()
+        popup.get_by_text("Save to vault with 1 file",exact=True).wait_for()
+        popup.locator("#fileChoice input").first.check()
+        popup.click("#save")
+        popup.get_by_text("Nothing saved.",exact=False).wait_for()
+        assert popup.evaluate("async () => (await import('./vault.js')).store('getAllKeys')")==["a","header"]
+        popup.evaluate("window.missing=false")
         popup.click("#save")
         popup.get_by_text("Saved to vault.",exact=False).wait_for()
         assert popup.is_hidden("#pass") and popup.is_hidden("#save")
@@ -100,7 +114,12 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.get_by_text("2 of 2 copies").wait_for()
         ui.get_by_role("button",name="https://locked.example").click()
         ui.locator("#records dd").filter(has_text="Locked save").wait_for()
-        print("PASS legacy upgrade and locked popup save")
+        for idx,expected in enumerate([b"a",b"b"],1):
+            ui.once("dialog",lambda dialog: dialog.accept())
+            with ui.expect_download() as pending:
+                ui.get_by_role("button",name=f"Download file {idx}").click()
+            assert pending.value.path().read_bytes()==expected
+        print("PASS legacy upgrade, missing file rollback and locked multi-file save")
         ui.once("dialog",lambda dialog: dialog.accept())
         ui.click("#management summary")
         ui.click("#erase")

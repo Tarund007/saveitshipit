@@ -139,7 +139,7 @@ async function run(mode, selection = -1) {
             });
             return;
         }
-        const { files = [], positions = [], ...answers } = s;
+        const { files = [], fileCount = files.length, positions = [], ...answers } = s;
         if (!answers.fields.length && !files.length) {
             output.textContent = format(s) + '\nNo answers or files available to save.';
             return;
@@ -148,17 +148,33 @@ async function run(mode, selection = -1) {
         expire(Date.now() + 120000);
         const documentId = response.documentId;
         if (documentId && files.length) {
+            const rows = files.map((file)=>{
+                const check = document.createElement('input');
+                check.type = 'checkbox';
+                check.disabled = file.size > 10485760;
+                check.checked = !check.disabled;
+                const label = document.createElement('label');
+                const name = document.createElement('span');
+                name.textContent = file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB' + (check.disabled ? ' (too large)' : '');
+                label.append(check, name);
+                $('fileChoice').append(label);
+                check.onchange = update;
+                return {
+                    check,
+                    file
+                };
+            });
             fileSource = {
                 tabId: tab.id,
                 documentId,
-                files
+                rows
             };
-            const select = $('fileChoice');
-            for (const file of files){
-                const option = new Option(file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB' + (file.size > 10485760 ? ' (too large)' : ''), file.id);
-                option.disabled = file.size > 10485760;
-                select.add(option);
+            function update() {
+                const n = selectedFiles().length;
+                $('fileCount').textContent = fileCount + (fileCount === 1 ? ' attachment' : ' attachments') + ' detected · ' + n + ' included' + (fileCount > files.length ? ' · first 100 shown' : '');
+                $('save').textContent = n ? 'Save to vault with ' + n + (n === 1 ? ' file' : ' files') : 'Save answers only';
             }
+            update();
             $('filePanel').hidden = false;
         } else $('fileHelp').hidden = false;
         output.textContent = format(s);
@@ -172,18 +188,18 @@ async function run(mode, selection = -1) {
 let nonce;
 let expiry;
 let fileSource;
-export function selectedFile() {
+export function selectedFiles() {
     const source = fileSource;
-    const file = source?.files.find((f)=>f.id === $('fileChoice').value);
-    if (file && source) return {
-        file,
-        target: {
-            tabId: source.tabId,
-            documentIds: [
-                source.documentId
-            ]
-        }
-    };
+    if (!source) return [];
+    return source.rows.filter((r)=>r.check.checked && !r.check.disabled).map(({ file })=>({
+            file,
+            target: {
+                tabId: source.tabId,
+                documentIds: [
+                    source.documentId
+                ]
+            }
+        }));
 }
 function expire(deadline) {
     expiresAt = deadline;
@@ -205,7 +221,8 @@ function reset() {
     $('why').open = false;
     $('whyList').textContent = '';
     fileSource = undefined;
-    $('fileChoice').length = 1;
+    $('fileChoice').replaceChildren();
+    $('save').textContent = 'Save to vault';
     $('filePanel').hidden = $('fileHelp').hidden = true;
     attested = false;
     expiresAt = Infinity;
@@ -328,7 +345,7 @@ $('recover').onclick = $('review').onclick;
 $('stop').onclick = $('clear').onclick = ()=>void action('clear');
 let attested = false, expiresAt = Infinity;
 export function reviewed() {
-    if (!pending || !pending.fields.length && !selectedFile() || Date.now() >= expiresAt) return;
+    if (!pending || !pending.fields.length && !selectedFiles().length || Date.now() >= expiresAt) return;
     return {
         snapshot: pending,
         origin,

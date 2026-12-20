@@ -9,7 +9,7 @@
 <div class="line"><h2>This form</h2><a href="popup.html#dashboard" target="_blank" rel="noopener">My saved forms ↗</a></div>
 <div id="choices">
 <button id="capture" class="primary">Save this form</button>
-<small>Check your answers and choose a file before saving.</small>
+<small>Review answers and detected attachments before saving.</small>
 <button id="watch">Capture on submit</button>
 <small>Submit within 30 seconds. Reopen here within 2 minutes to review and save.</small>
 </div>
@@ -21,9 +21,10 @@
 <button id="stop">Stop watching and clear temporary answers</button></details>
 <div id="forms"></div><small id="locHint" hidden></small><details id="why" hidden><summary id="whyCount"></summary><small>Field numbers follow scan order and may include hidden controls. Skipped values are never shown here.</small><pre id="whyList"></pre></details><pre id="result" aria-live="polite"></pre>
 <small id="limits" hidden>Some answers may be incomplete. Check the preview. Limits are 100 answers, 200 characters per question and 4,000 per answer.</small>
-<div id="filePanel" hidden><label for="fileChoice">Include one file with this copy</label>
-<select id="fileChoice" style="width:100%"><option value="">Answers only</option></select>
-<small>Any format · up to 10 MiB. File contents are saved as supplied, without redaction.</small></div>
+<div id="filePanel" hidden>
+<b id="fileCount" aria-live="polite"></b>
+<div id="fileChoice"></div>
+<small>Uncheck files to leave them out. Files include all metadata. 10 MiB each, 25 MiB total.</small></div>
 <small id="fileHelp" hidden>No accessible file? Save the answers, then use Attach file in My saved forms.</small>
 <button id="attest" hidden>I saw the site confirm delivery</button><p id="status" role="status"></p>
 </section>
