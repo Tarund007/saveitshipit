@@ -61,7 +61,7 @@ function filter(){
   row.hidden=!matches(item,search.value);
   if(!row.hidden)shown++;
  }
- el('count').textContent=entries.length?shown+' of '+entries.length+' copies':'No saved copies yet.';
+ el('count').textContent=entries.length?shown+' of '+entries.length+(entries.length===1?' copy':' copies'):'No saved copies yet.';
  el('erase').hidden=!entries.length;
 }
 search.oninput=filter;

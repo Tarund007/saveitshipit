@@ -20,12 +20,6 @@ async function handle(m, s) {
     const ui = s.url === chrome.runtime.getURL('popup.html') && !s.tab;
     if (!ui) throw Error('Unauthorized sender');
     if (!Number.isInteger(m.tabId) || m.tabId < 0) throw Error('Invalid tab');
-    const tab = await chrome.tabs.get(m.tabId);
-    const url = new URL(tab.url);
-    if (![
-        'http:',
-        'https:'
-    ].includes(url.protocol)) throw Error('Unsupported page');
     const key = 'tab:' + m.tabId;
     if (m.type === 'clear') {
         await chrome.storage.session.remove(key);
@@ -33,6 +27,12 @@ async function handle(m, s) {
             ok: true
         };
     }
+    const tab = await chrome.tabs.get(m.tabId);
+    if (!tab.url || !/^https?:/i.test(tab.url)) return {
+        ok: false,
+        code: 'restricted'
+    };
+    const url = new URL(tab.url);
     if (m.type === 'read') {
         const v = await get(key);
         return {
@@ -42,7 +42,10 @@ async function handle(m, s) {
     }
     if (m.type === 'approve' || m.type === 'attest') {
         const v = await get(key);
-        if (!v?.snapshot || v.origin !== url.origin || typeof m.nonce !== 'string' || v.nonce !== m.nonce) throw Error('Review expired or replaced');
+        if (!v?.snapshot || v.origin !== url.origin || typeof m.nonce !== 'string' || v.nonce !== m.nonce) return {
+            ok: false,
+            code: 'expired'
+        };
         const flag = m.type === 'approve' ? 'accepted' : 'userAttested';
         if (v[flag]) return {
             ok: true,
@@ -58,7 +61,16 @@ async function handle(m, s) {
     }
     if (m.type !== 'arm') throw Error('Unknown request');
     const previous = await get(key);
-    if (previous && !previous.accepted) throw Error('Already armed');
+    if (previous?.origin === url.origin && !previous.accepted) {
+        if (previous.armed) return {
+            ok: true,
+            watching: true
+        };
+        return {
+            ok: false,
+            code: 'pending'
+        };
+    }
     const nonce = crypto.randomUUID();
     await chrome.storage.session.set({
         [key]: {

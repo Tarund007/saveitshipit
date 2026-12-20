@@ -1,4 +1,4 @@
-# saveitshipit 0.4.0 · Chrome prototype
+# saveitshipit 0.4.1 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 

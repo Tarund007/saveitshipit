@@ -48,7 +48,7 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.fill("#pass", password)
         ui.click("#unlock")
         ui.fill("#search","absent")
-        ui.get_by_text("0 of 1 copies").wait_for()
+        ui.get_by_text("0 of 1 copy").wait_for()
         ui.fill("#search","Example value")
         ui.get_by_role("button",name="https://example.test").click()
         ui.locator("#records dd").filter(has_text="Example value").wait_for()

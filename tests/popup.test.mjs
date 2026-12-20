@@ -8,7 +8,7 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
  globalThis.window=globalThis;
  const record={origin:'https://example.test',nonce:'demo',expires:Date.now()+5000,snapshot:{status:'attempted',excluded:0,fields:[{label:'City:',value:'Demo'}]}};
  const calls=[];
- globalThis.chrome={tabs:{query:async()=>[{id:1}]},runtime:{sendMessage:async m=>{
+ globalThis.chrome={tabs:{query:async()=>[{id:1,url:"https://example.test"}]},runtime:{sendMessage:async m=>{
   calls.push(m);
   if(m.type==='attest')record.userAttested=true;
   if(m.type==='approve')record.accepted=true;
@@ -26,6 +26,10 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
  assert.ok(elements.approve.hidden);
  await click('clear');
  assert.equal(elements.result.textContent,'Cleared.');
+ globalThis.chrome.runtime.sendMessage=async()=>({ok:true,watching:true});
+ await click('watch');assert.match(elements.result.textContent,/Already watching/);
+ globalThis.chrome.runtime.sendMessage=async()=>({ok:false,code:'pending'});
+ await click('watch');assert.match(elements.result.textContent,/waiting/);
  globalThis.chrome.tabs.query=async()=>[{id:2,url:"chrome://extensions/"}];
  await click("watch");assert.match(elements.result.textContent,/Chrome internal/);
 });

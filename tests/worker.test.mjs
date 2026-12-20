@@ -14,9 +14,9 @@ test('worker cleanup, restart and sender checks (mock APIs)',async()=>{
  assert.ok((await call('arm')).ok);
  const rec=(await call('read')).record;
  assert.ok(rec.nonce && rec.snapshot);
- assert.equal((await call('arm')).ok,false);
+ assert.equal((await call('arm')).code,'pending');
  assert.equal((await call('approve')).ok,false);
- assert.equal((await call('attest','wrong')).ok,false);
+ assert.equal((await call('attest','wrong')).code,'expired');
  assert.ok((await call('attest',rec.nonce)).ok);
  const after=(await call('read')).record;
  assert.ok(after.userAttested);
@@ -28,4 +28,13 @@ test('worker cleanup, restart and sender checks (mock APIs)',async()=>{
  assert.equal((await call('approve',rec.nonce)).ok,false);
  await call('clear');
  assert.equal((await call('read')).record,null);
+ let count=0;
+ chrome.scripting.executeScript=()=>{count++;return new Promise(()=>{})};
+ assert.ok((await call('arm')).ok);
+ assert.ok((await call('arm')).watching);
+ assert.equal(count,1);
+ chrome.tabs.get=async()=>({});
+ assert.equal((await call('read')).code,'restricted');
+ assert.ok((await call('clear')).ok);
+ assert.equal(data['tab:2'],undefined);
 });

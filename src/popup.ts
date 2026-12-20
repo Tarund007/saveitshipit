@@ -34,7 +34,7 @@ function reset(){
 async function request(type:string){
  const token=nonce;
  const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
- if(unsupported(tab.url))return {restricted:true};
+ if(type!=='clear' && (!tab?.url||unsupported(tab.url)))return {restricted:true};
  return chrome.runtime.sendMessage({type,tabId:tab.id,nonce:token});
 }
 async function action(type:string){
@@ -42,8 +42,11 @@ async function action(type:string){
  try{
   const reply=await request(type);
   if(current!==generation)return;
-  if(reply.restricted){output.textContent=restricted;return;}
-  if(!reply.ok)throw Error();
+  if(reply.restricted||reply.code==='restricted'){output.textContent=restricted;return;}
+  if(reply.watching){output.textContent='Already watching. Submit before the original 30 seconds end, then select Review.';return;}
+  if(reply.code==='pending'){output.textContent='An answer is waiting. Select Review to see it or Clear to discard it.';return;}
+  if(reply.code==='expired'){reset();output.textContent='This review expired or changed. Select Review again.';return;}
+  if(!reply.ok){reset();output.textContent='Capture unavailable. Reopen the extension on the form tab and check site access.';return;}
   if(type==='read'){
    const record=reply.record;
    if(!record?.snapshot){
@@ -62,7 +65,7 @@ async function action(type:string){
    await action('read');
   }else output.textContent=type==='arm'?'Watching for 30 seconds. Close this popup to submit.':'Cleared.';
  }catch{
-  if(current===generation){reset();output.textContent='Request failed. Review any pending response or clear it and try again.';}
+  if(current===generation){reset();output.textContent='Could not complete '+type+'. Reopen the popup on the form tab and retry.';}
  }
 }
 $('capture').onclick=()=>void run('manual');
