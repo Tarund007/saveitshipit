@@ -73,19 +73,19 @@ async function run(mode:'manual'|'watch',selection=-1){
  const s=response?.result as Snapshot|null; origin=site;
  if(!s){output.textContent='No submission observed.';return;}
  if(s.candidates?.length){output.textContent='Choose one form.';s.candidates.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>void run('manual',i);$('forms').append(b);});return;}
- const {files=[],positions=[],...answers}=s as Snapshot & {files?:PdfChoice[];positions?:number[]};
+ const {files=[],positions=[],...answers}=s as Snapshot & {files?:FileChoice[];positions?:number[]};
  pending=answers;
  const documentId=(response as {documentId?:string}).documentId;
  if(documentId && files.length){
-  pdfSource={tabId:tab.id,documentId,files};
-  const select=$('pdfChoice') as HTMLSelectElement;
+  fileSource={tabId:tab.id,documentId,files};
+  const select=$('fileChoice') as HTMLSelectElement;
   for(const file of files){
-   const option=new Option(file.name+' · '+Math.ceil(file.size/1024)+' KB',file.id);
-   option.disabled=file.size>10485760 || !file.size;
+   const option=new Option(file.name+' · '+Math.ceil(file.size/1024)+' KB'+(file.size>10485760?' (too large)':''),file.id);
+   option.disabled=file.size>10485760;
    select.add(option);
   }
-  $('pdfPanel').hidden=false;
- }else $('pdfHelp').hidden=false;
+  $('filePanel').hidden=false;
+ }else $('fileHelp').hidden=false;
  output.textContent=format(s);
  if(documentId&&positions.length===s.fields.length)interactive(s,positions,ticket,tab.id,documentId);
  $('approve').hidden=!s.fields.length;
@@ -93,11 +93,11 @@ async function run(mode:'manual'|'watch',selection=-1){
 }
 let nonce:string|undefined;
 let expiry:number|undefined;
-type PdfChoice={id:string,name:string,size:number};
-let pdfSource:{tabId:number,documentId:string,files:PdfChoice[]}|undefined;
-export function selectedPdf(){
- const source=pdfSource;
- const file=source?.files.find(f=>f.id===($('pdfChoice') as HTMLSelectElement).value);
+type FileChoice={id:string,name:string,size:number};
+let fileSource:{tabId:number,documentId:string,files:FileChoice[]}|undefined;
+export function selectedFile(){
+ const source=fileSource;
+ const file=source?.files.find(f=>f.id===($('fileChoice') as HTMLSelectElement).value);
  if(file && source)return {file,target:{tabId:source.tabId,documentIds:[source.documentId]}};
 }
 function reset(){
@@ -106,9 +106,9 @@ function reset(){
  $('why').hidden=true;
  ($('why') as HTMLDetailsElement).open=false;
  $('whyList').textContent='';
- pdfSource=undefined;
- ($('pdfChoice') as HTMLSelectElement).length=1;
- $('pdfPanel').hidden=$('pdfHelp').hidden=true;
+ fileSource=undefined;
+ ($('fileChoice') as HTMLSelectElement).length=1;
+ $('filePanel').hidden=$('fileHelp').hidden=true;
  attested=false; expiresAt=Infinity;
  clearTimeout(expiry);
  pending=undefined;
@@ -182,7 +182,7 @@ $('mode').onchange=()=>{
 };
 let attested=false, expiresAt=Infinity;
 export function reviewed(){
- if(!pending?.fields.length || Date.now()>=expiresAt)return;
+ if(!pending || (!pending.fields.length&&!selectedFile()) || Date.now()>=expiresAt)return;
  return {snapshot:pending,origin,userAttested:attested};
 }
 export function discardPreview(){

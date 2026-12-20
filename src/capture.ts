@@ -65,11 +65,11 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   if(!ticket)return snapshot;
   // Only this isolated extension world sees the weak references. No bytes are read here.
   const files:{id:string,name:string,size:number}[]=[];
-  const ids:WeakMap<File,string>=(globalThis as any).__sisPdfIds??=new WeakMap();
+  const ids:WeakMap<File,string>=(globalThis as any).__sisFileIds??=new WeakMap();
   for(const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')){
    if(input.disabled || input.webkitdirectory)continue;
    for(const file of Array.from(input.files??[])){
-    if(!/\.pdf$/i.test(file.name)||files.length>=12)continue;
+    if(files.length>=100)continue;
     const id=ids.get(file)??crypto.randomUUID();
     ids.set(file,id);
     files.push({id,name:file.name,size:file.size});

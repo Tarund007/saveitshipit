@@ -127,11 +127,11 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         const snapshot = read(root);
         if (!ticket) return snapshot;
         const files = [];
-        const ids = globalThis.__sisPdfIds ??= new WeakMap();
+        const ids = globalThis.__sisFileIds ??= new WeakMap();
         for (const input of root.querySelectorAll('input[type=file]')){
             if (input.disabled || input.webkitdirectory) continue;
             for (const file of Array.from(input.files ?? [])){
-                if (!/\.pdf$/i.test(file.name) || files.length >= 12) continue;
+                if (files.length >= 100) continue;
                 const id = ids.get(file) ?? crypto.randomUUID();
                 ids.set(file, id);
                 files.push({

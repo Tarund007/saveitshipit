@@ -1,6 +1,6 @@
 const reasons = {
     password: 'Password field · never copied',
-    file: 'File upload · separate from answers. A PDF is included only if selected or attached.',
+    file: 'File upload · separate from answers. A file is included only if selected or attached.',
     unsupported: 'Unsupported input type',
     unlabeled: 'No readable question label',
     private: 'Potentially sensitive field · skipped for privacy',

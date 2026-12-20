@@ -145,19 +145,19 @@ async function run(mode, selection = -1) {
         pending = answers;
         const documentId = response.documentId;
         if (documentId && files.length) {
-            pdfSource = {
+            fileSource = {
                 tabId: tab.id,
                 documentId,
                 files
             };
-            const select = $('pdfChoice');
+            const select = $('fileChoice');
             for (const file of files){
-                const option = new Option(file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB', file.id);
-                option.disabled = file.size > 10485760 || !file.size;
+                const option = new Option(file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB' + (file.size > 10485760 ? ' (too large)' : ''), file.id);
+                option.disabled = file.size > 10485760;
                 select.add(option);
             }
-            $('pdfPanel').hidden = false;
-        } else $('pdfHelp').hidden = false;
+            $('filePanel').hidden = false;
+        } else $('fileHelp').hidden = false;
         output.textContent = format(s);
         if (documentId && positions.length === s.fields.length) interactive(s, positions, ticket, tab.id, documentId);
         $('approve').hidden = !s.fields.length;
@@ -167,10 +167,10 @@ async function run(mode, selection = -1) {
 }
 let nonce;
 let expiry;
-let pdfSource;
-export function selectedPdf() {
-    const source = pdfSource;
-    const file = source?.files.find((f)=>f.id === $('pdfChoice').value);
+let fileSource;
+export function selectedFile() {
+    const source = fileSource;
+    const file = source?.files.find((f)=>f.id === $('fileChoice').value);
     if (file && source) return {
         file,
         target: {
@@ -188,9 +188,9 @@ function reset() {
     $('why').hidden = true;
     $('why').open = false;
     $('whyList').textContent = '';
-    pdfSource = undefined;
-    $('pdfChoice').length = 1;
-    $('pdfPanel').hidden = $('pdfHelp').hidden = true;
+    fileSource = undefined;
+    $('fileChoice').length = 1;
+    $('filePanel').hidden = $('fileHelp').hidden = true;
     attested = false;
     expiresAt = Infinity;
     clearTimeout(expiry);
@@ -315,7 +315,7 @@ $('mode').onchange = ()=>{
 };
 let attested = false, expiresAt = Infinity;
 export function reviewed() {
-    if (!pending?.fields.length || Date.now() >= expiresAt) return;
+    if (!pending || !pending.fields.length && !selectedFile() || Date.now() >= expiresAt) return;
     return {
         snapshot: pending,
         origin,
