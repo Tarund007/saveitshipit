@@ -156,6 +156,14 @@ async function handle(m, s) {
             code: 'different'
         };
     }
+    if (m.type === 'state') {
+        const active = existing?.origin === url.origin;
+        return {
+            ok: true,
+            active,
+            ready: active && !!existing.snapshot
+        };
+    }
     if (m.type === 'read') {
         const v = await get(key);
         return {
@@ -163,12 +171,18 @@ async function handle(m, s) {
             record: v?.origin === url.origin ? v : null
         };
     }
-    if (m.type === 'approve' || m.type === 'attest') {
+    if (m.type === 'approve' || m.type === 'attest' || m.type === 'consume') {
         const v = await get(key);
         if (v?.armed || !v?.snapshot || v.origin !== url.origin || typeof m.nonce !== 'string' || v.nonce !== m.nonce) return {
             ok: false,
             code: 'expired'
         };
+        if (m.type === 'consume') {
+            await chrome.storage.session.remove(key);
+            return {
+                ok: true
+            };
+        }
         const flag = m.type === 'approve' ? 'accepted' : 'userAttested';
         if (v[flag]) return {
             ok: true,

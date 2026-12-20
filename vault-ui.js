@@ -3,7 +3,7 @@ import {readSelected,encryptFile,decryptFile,safeName} from './pdf.js';
 import {attachOnce} from './vault.js';
 import {describe,matches} from './history.js';
 import {random,derive,seal,open,store} from './vault.js';
-import {reviewed,discardPreview,selectedFile} from './dist/popup.js';
+import {resume,reviewed,discardPreview,selectedFile} from './dist/popup.js';
 const el=id=>document.getElementById(id);
 const note=text=>el('notice').textContent=text;
 let key, epoch=0, timer, busy=false;
@@ -38,6 +38,8 @@ function task(fn) {
 }
 const dashboard=location.hash==='#dashboard';
 document.body.classList.toggle('dashboard',dashboard);
+el('save').hidden=true;
+if(!dashboard)void resume();
 const system=matchMedia('(prefers-color-scheme: dark)');
 const theme=el('theme');
 theme.value=localStorage.getItem('appearance')||'auto';
@@ -264,8 +266,8 @@ el('save').onclick=task(async active=>{
   await store('add',box,id);
   channel.postMessage('changed');
   if(!active())return;
-  if(reviewed()?.snapshot===copy.snapshot)discardPreview();
-  note(attachment?'Copy and file encrypted. Open dashboard to download.':'Saved. Open dashboard to view your copy.');
+  if(reviewed()?.snapshot===copy.snapshot)discardPreview(true);
+  note(attachment?'Copy and file encrypted. Open My saved forms to download.':'Saved. Open My saved forms to view your copy.');
   await list(active);
 });
 el('erase').onclick=task(async active=>{

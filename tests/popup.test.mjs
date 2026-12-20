@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-test('popup binds user report and acceptance to reviewed record',async()=>{
+test('popup binds user report and cleanup to reviewed record',async()=>{
  const html=fs.readFileSync('popup.html','utf8');
  const elements=Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m=>[m[1],{replaceChildren(){}}]));
  globalThis.document={getElementById:id=>elements[id]};
@@ -14,17 +14,27 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
   if(m.type==='approve')record.accepted=true;
   return {ok:true,record};
  }}};
- await import('../dist/popup.js');
+ const popup=await import('../dist/popup.js');
+ assert.equal(elements.approve,undefined);
+ assert.equal(elements.mode,undefined);
  const click=async id=>{elements[id].onclick();await new Promise(r=>setImmediate(r));};
  await click('review');
  assert.equal(elements.why.hidden,false);assert.match(elements.whyList.textContent,/File upload/);
  assert.match(elements.status.textContent,/unknown/);
  await click('attest');
  assert.equal(calls[1].nonce,'demo');
- assert.ok(elements.attest.hidden && !elements.approve.hidden);
- await click('approve');
+ assert.ok(elements.attest.hidden);
+ assert.equal(elements.save.hidden,false);
+ popup.discardPreview(true);
+ await new Promise(r=>setImmediate(r));
+ assert.equal(calls[3].type,'consume');
  assert.equal(calls[3].nonce,'demo');
- assert.ok(elements.approve.hidden);
+ assert.ok(elements.save.hidden);
+ globalThis.chrome.runtime.sendMessage=async()=>({ok:true,active:true,ready:true});
+ await popup.resume();
+ assert.equal(elements.controls.hidden,false);
+ assert.equal(elements.review.hidden,false);
+ assert.doesNotMatch(elements.result.textContent,/Demo/);
  await click('clear');
  assert.equal(elements.why.hidden,true);assert.equal(elements.whyList.textContent,'');
  assert.equal(elements.result.textContent,'Cleared.');

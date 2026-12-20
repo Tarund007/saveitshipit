@@ -60,3 +60,7 @@ aside,#empty,#records article>button:first-child:after{display:none!important}
 .locate{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:start;gap:8px;text-align:left;width:100%;border:1px solid transparent;padding:8px 4px;background:transparent;white-space:pre-wrap;font:inherit;overflow-wrap:anywhere}
 .locate strong{color:var(--accent);font-size:12px;letter-spacing:0;padding:2px 0}
 .locate:hover,.locate:focus-visible{background:var(--panel);border-color:var(--accent)}
+#choices button,#capturePanel details:not(#why) button{width:100%}
+#choices small{margin:5px 0 14px}
+#capturePanel details:not(#why) button{margin:8px 0}
+body:not(.dashboard) #vault:has(#save[hidden]):has(#unlocked[hidden]){display:none}

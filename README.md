@@ -1,9 +1,12 @@
-# saveitshipit 0.4.7 · Chrome prototype
+# saveitshipit 0.4.8 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
+## Popup
+Save this form opens a preview. Choose an optional file and use Save encrypted copy to finish. Capture on submit watches for 30 seconds. Reopen on the same tab within two minutes and choose Review answers. More options includes Google Forms, manual recovery and clearing. A completed observation is cleared after saving on a best-effort basis. Partial Google Forms watches continue until cleared or expired.
+
 ## Try the vault
-Create a unique passphrase of at least 12 characters and repeat it. There is no recovery. Preview a synthetic HTTP(S) form, inspect every field and click Save encrypted copy. Accept in memory is temporary. Reopen the popup, unlock and view the copy. Verify a wrong passphrase fails. Lock, or leave the popup idle for 60 seconds. Delete one copy or delete all copies after confirmation. Bulk deletion retains the passphrase. Clear removes temporary review data separately.
+Create a unique passphrase of at least 12 characters and repeat it. There is no recovery. Preview a synthetic HTTP(S) form, inspect every field and click Save encrypted copy. Open My saved forms, unlock and view the copy. Verify a wrong passphrase fails. Lock, or leave the popup idle for 60 seconds. Delete one copy or delete all copies after confirmation. Bulk deletion retains the passphrase. Clear removes temporary review data separately.
 
 ## Privacy boundaries
 Only explicit saves write encrypted payloads to extension IndexedDB. PBKDF2-SHA-256 uses 600,000 iterations and a random 16-byte salt. AES-256-GCM uses a fresh 12-byte IV per write and authenticates the record ID. The unlock key stays in popup memory. Record count, IDs and ciphertext sizes remain visible. No backup or sync. Deletion does not guarantee physical erasure. An unlocked device, malicious extension update or compromised browser can expose plaintext.
@@ -14,7 +17,7 @@ Observed submissions use unencrypted browser session memory for up to two minute
 Node 22, npm install --ignore-scripts, npm run build, npm test. vault.js and vault-ui.js are native modules. test-windows.cmd installs browser test dependencies. tests/installed.py uses a disposable Chromium profile and a synthetic seeded record. It does not exercise the toolbar activeTab flow. Manual Watch, Review, Save and Clear testing remains necessary.
 
 ## Dashboard
-Open dashboard launches a separate tab. Unlock it separately. Question text, origin, answers, local date and status are searchable in memory. The vault format is unchanged. The unlocked view decrypts all copies to build the search index. Lock clears that index and the search field. Saving or deleting in one window locks other open vault views. Only the appearance preference is kept in localStorage.
+My saved forms launches a separate tab. Unlock it separately. Question text, origin, answers, local date and status are searchable in memory. The vault format is unchanged. The unlocked view decrypts all copies to build the search index. Lock clears that index and the search field. Saving or deleting in one window locks other open vault views. Only the appearance preference is kept in localStorage.
 
 Click a site name to expand an entry. Export JSON downloads plaintext. Print / Save PDF opens the browser print dialog for that entry only. Select Save as PDF and disable browser headers and footers if desired. Keep exports private. They are outside the encrypted vault and remain after deleting a saved copy.
 

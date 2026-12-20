@@ -22,6 +22,8 @@ test('worker cleanup, restart and sender checks (mock APIs)',async()=>{
  assert.equal((await send(msg,sender)).ok,false);
  updated(2,{status:'loading'},{url:'https://example.test/done'});
  const rec=(await call('read')).record;
+ assert.deepEqual(await call('state'),{ok:true,active:true,ready:true});
+ assert.equal((await call('consume','wrong')).code,'expired');
  assert.ok(rec.nonce && rec.snapshot);
  assert.equal((await call('arm')).code,'pending');
  assert.equal((await call('approve')).ok,false);
@@ -33,8 +35,11 @@ test('worker cleanup, restart and sender checks (mock APIs)',async()=>{
  assert.equal(after.snapshot.status,'attempted');
  assert.ok((await call('approve',rec.nonce)).ok);
  assert.ok((await call('approve',rec.nonce)).duplicate);
+ assert.ok((await call('consume',rec.nonce)).ok);
+ assert.equal((await call('state')).active,false);
  assert.ok((await call('arm')).ok);
  assert.equal((await call('approve',rec.nonce)).ok,false);
+ assert.equal((await call('consume',rec.nonce)).ok,false);
  assert.ok((await send(attempt(),sender)).ok);
  updated(2,{url:'https://other.test/'});
  assert.equal((await call('read')).record,null);

@@ -6,19 +6,25 @@
 <strong>saveitshipit</strong><select id="theme" aria-label="Appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></header>
 <main>
 <section id="capturePanel">
-<div class="line"><h2>Capture</h2><a href="popup.html#dashboard" target="_blank" rel="noopener">Open dashboard ↗</a></div>
-<div class="line"><button id="capture" class="primary">Preview form</button><button id="clear">Clear</button></div>
-<details><summary>Capture settings</summary><label>Capture mode <select id="mode"><option value="ask">Ask before saving</option><option value="manual">Manual preview</option></select></label>
-<button id="trust">Watch this Google Form · 2 min</button>
-<small>Experimental · English Next and Submit buttons. Review before saving. Clear ends the watch.</small></details>
-<div class="line"><button id="watch">Watch for 30s</button><button id="review">Review</button></div>
-<small>Review within 2 minutes. Clear discards the temporary response.</small>
+<div class="line"><h2>This form</h2><a href="popup.html#dashboard" target="_blank" rel="noopener">My saved forms ↗</a></div>
+<div id="choices">
+<button id="capture" class="primary">Save this form</button>
+<small>Check your answers and choose a file before saving.</small>
+<button id="watch">Capture on submit</button>
+<small>Submit within 30 seconds. Reopen here within 2 minutes to review and save.</small>
+</div>
+<div class="line" id="controls" hidden><button id="review">Review answers</button><button id="clear">Clear</button></div>
+<details><summary>More options</summary>
+<button id="trust">Watch a Google Form for 2 minutes</button>
+<small>Experimental. Follows English Next and Submit buttons. Reopen to review and save.</small>
+<button id="recover">Check for a pending response</button>
+<button id="stop">Stop watching and clear temporary answers</button></details>
 <div id="forms"></div><small id="locHint" hidden></small><details id="why" hidden><summary id="whyCount"></summary><small>Field numbers follow scan order and may include hidden controls. Skipped values are never shown here.</small><pre id="whyList"></pre></details><pre id="result" aria-live="polite"></pre>
 <div id="filePanel" hidden><label for="fileChoice">Include one file with this copy</label>
 <select id="fileChoice" style="width:100%"><option value="">Answers only</option></select>
 <small>Any format · up to 10 MiB. File contents are saved as supplied, without redaction.</small></div>
-<small id="fileHelp" hidden>No accessible file? Save the answers, then use Attach file on the dashboard.</small>
-<button id="attest" hidden>I saw the site confirm delivery</button><button id="approve" hidden>Accept temporarily</button><p id="status" role="status"></p>
+<small id="fileHelp" hidden>No accessible file? Save the answers, then use Attach file in My saved forms.</small>
+<button id="attest" hidden>I saw the site confirm delivery</button><p id="status" role="status"></p>
 </section>
 <section id="vault">
 <div class="line"><h1>Local vault</h1><span class="badge">On this device</span></div>

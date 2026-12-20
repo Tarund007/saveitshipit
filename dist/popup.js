@@ -1,14 +1,14 @@
 import { locate } from './locate.js';
 import { explain } from './exclusions.js';
 import { capture } from './capture.js';
-import { Consent } from './consent.js';
+import './consent.js';
 const $ = (id)=>document.getElementById(id);
 const restricted = 'Open a regular HTTP or HTTPS form page. Chrome internal pages cannot be captured.';
 function unsupported(url) {
     return !!url && !/^https?:/i.test(url);
 }
-const output = $('result'), consent = new Consent();
-let generation = 0, pending, origin = '', accepted = [];
+const output = $('result');
+let generation = 0, pending, origin = '';
 function format(s) {
     $('why').hidden = !s.excluded;
     $('whyCount').textContent = s.excluded + ' excluded · Why?';
@@ -96,9 +96,6 @@ function interactive(s, positions, ticket, tabId, documentId) {
 window.addEventListener?.('pagehide', ()=>stopLocator?.());
 async function run(mode, selection = -1) {
     const current = reset();
-    pending = undefined;
-    $('approve').hidden = true;
-    $('forms').replaceChildren();
     output.textContent = mode === 'watch' ? 'Armed for 30 seconds. Keep this popup open.' : 'Reading…';
     try {
         const [tab] = await chrome.tabs.query({
@@ -160,7 +157,8 @@ async function run(mode, selection = -1) {
         } else $('fileHelp').hidden = false;
         output.textContent = format(s);
         if (documentId && positions.length === s.fields.length) interactive(s, positions, ticket, tab.id, documentId);
-        $('approve').hidden = !s.fields.length;
+        showControls(false);
+        $('status').textContent = 'Preview only. Save an encrypted copy below.';
     } catch  {
         if (current === generation) output.textContent = 'Cannot access this page.';
     }
@@ -196,7 +194,10 @@ function reset() {
     clearTimeout(expiry);
     pending = undefined;
     nonce = undefined;
-    $('approve').hidden = $('attest').hidden = true;
+    $('attest').hidden = true;
+    $('controls').hidden = true;
+    $('choices').hidden = false;
+    $('save').hidden = true;
     $('forms').replaceChildren();
     output.textContent = $('status').textContent = '';
     return ++generation;
@@ -216,11 +217,23 @@ async function request(type) {
         nonce: token
     });
 }
+function showControls(watch) {
+    $('controls').hidden = false;
+    $('choices').hidden = true;
+    $('review').hidden = !watch;
+    $('save').hidden = !pending;
+}
+export async function resume() {
+    const current = generation;
+    try {
+        const state = await request('state');
+        if (current !== generation || !state?.active) return;
+        showControls(true);
+        output.textContent = state.ready ? 'Temporary answers ready. Review before they expire.' : 'Watching for submission. Reopen after submitting.';
+    } catch  {}
+}
 async function action(type) {
-    const current = [
-        'approve',
-        'attest'
-    ].includes(type) ? generation : reset();
+    const current = type === 'attest' ? generation : reset();
     try {
         const reply = await request(type);
         if (current !== generation) return;
@@ -236,6 +249,7 @@ async function action(type) {
             output.textContent = 'The form changed. The previous watch was discarded.';
             return;
         }
+        if (reply.google || reply.watching || reply.code === 'pending' || type === 'arm' && reply.ok) showControls(true);
         if (reply.google) {
             output.textContent = reply.watching ? 'Already watching this form. Select Review.' : 'Watching this Google Form for 2 minutes. Use Next or Submit, then Review.';
             return;
@@ -261,6 +275,7 @@ async function action(type) {
         if (type === 'read') {
             const record = reply.record;
             if (!record?.snapshot) {
+                if (record?.armed) showControls(true);
                 output.textContent = record?.armed ? 'Watching…' : 'No pending response.';
                 return;
             }
@@ -271,15 +286,15 @@ async function action(type) {
             expiresAt = record.expires;
             output.textContent = (record.pageCount ? 'Sections captured: ' + record.pageCount + '\n' : '') + record.origin + '\n' + format(record.snapshot);
             $('attest').hidden = !!record.userAttested || !!record.armed;
-            $('approve').hidden = !!record.accepted || !!record.armed;
-            $('status').textContent = record.armed ? 'Partial preview. Watching until expiry.' : (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + (record.accepted ? ' Accepted temporarily.' : '');
+            showControls(!!record.armed);
+            $('status').textContent = record.armed ? 'Partial preview. Watching until expiry.' : (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + ' Save below to keep a copy.';
             expiry = window.setTimeout(()=>{
                 reset();
                 output.textContent = 'Review expired.';
             }, Math.max(0, record.expires - Date.now()));
-        } else if (type === 'approve' || type === 'attest') {
+        } else if (type === 'attest') {
             await action('read');
-        } else output.textContent = type === 'arm' ? 'Watching for 30 seconds. Close this popup to submit.' : 'Cleared.';
+        } else output.textContent = type === 'arm' ? 'Watching for 30 seconds. Submit, then reopen here within 2 minutes to review and save.' : 'Cleared.';
     } catch  {
         if (current === generation) {
             reset();
@@ -294,25 +309,8 @@ $('trust').onclick = ()=>{
 $('watch').onclick = ()=>void action('arm');
 $('review').onclick = ()=>void action('read');
 $('attest').onclick = ()=>void action('attest');
-$('approve').onclick = ()=>{
-    if (nonce) return void action('approve');
-    if (!pending) return;
-    if (consent.accept(pending, origin, true)) {
-        if (accepted.length >= 20) accepted.shift();
-        accepted.push(pending);
-        $('status').textContent = 'Accepted in popup memory.';
-    } else $('status').textContent = 'Duplicate or empty response.';
-};
-$('clear').onclick = ()=>{
-    accepted = [];
-    consent.clear();
-    void action('clear');
-};
-$('mode').onchange = ()=>{
-    consent.mode = $('mode').value;
-    $('trust').hidden = $('watch').hidden = consent.mode === 'manual';
-    if (consent.mode === 'manual') reset();
-};
+$('recover').onclick = $('review').onclick;
+$('stop').onclick = $('clear').onclick = ()=>void action('clear');
 let attested = false, expiresAt = Infinity;
 export function reviewed() {
     if (!pending || !pending.fields.length && !selectedFile() || Date.now() >= expiresAt) return;
@@ -322,8 +320,7 @@ export function reviewed() {
         userAttested: attested
     };
 }
-export function discardPreview() {
+export function discardPreview(saved = false) {
+    if (saved && nonce) void request('consume').catch(()=>{});
     reset();
-    accepted = [];
-    consent.clear();
 }

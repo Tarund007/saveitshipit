@@ -21,6 +21,9 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui = ctx.new_page()
         ui.goto(worker.url.split("/dist/")[0] + "/popup.html")
         ui.locator("#capture").wait_for(timeout=5000)
+        assert ui.locator("#vault").is_hidden()
+        assert ui.locator("#watch").is_visible()
+        assert ui.locator("#controls").is_hidden()
         assert ui.evaluate("chrome.storage.session.get(null)") == {}
         assert ui.evaluate("chrome.alarms.get('expiry')")
         # A regular extension tab must not be treated as a toolbar popup.
