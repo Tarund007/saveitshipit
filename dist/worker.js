@@ -321,7 +321,7 @@ chrome.tabs.onUpdated.addListener((id, change, tab)=>{
 });
 async function sweep() {
     const all = await chrome.storage.session.get(null);
-    const expired = Object.keys(all).filter((k)=>k.startsWith('tab:') && (!Number.isFinite(all[k]?.expires) || all[k].expires <= Date.now()));
+    const expired = Object.keys(all).filter((k)=>(k.startsWith('tab:')||k==='recentSave') && (!Number.isFinite(all[k]?.expires) || all[k].expires <= Date.now()));
     if (expired.length) await chrome.storage.session.remove(expired);
 }
 async function initialize() {

@@ -117,3 +117,42 @@ export async function updateQuick(header,slot,active){
   tx.onabort=()=>reject(Error('Vault changed'));
  });
 }
+
+// Read keys and ciphertexts in one consistent snapshot. Bound memory before retaining more rows.
+export async function snapshotVault(limit,active){
+ const db=await connect();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('vault','readonly');
+  const rows=[];
+  let size=0;
+  const req=tx.objectStore('vault').openCursor();
+  req.onsuccess=()=>{
+   const cursor=req.result;
+   if(!cursor)return;
+   const value=cursor.value;
+   if(cursor.key==='header')delete value.quick;
+   size+=value.data.byteLength+(value.pdf?.data.byteLength||0);
+   for(const f of value.files||[])size+=f.data.byteLength;
+   if(size>limit||!active())return tx.abort();
+   rows.push([cursor.key,value]);
+   cursor.continue();
+  };
+  tx.oncomplete=()=>resolve(rows);
+  tx.onabort=()=>reject(Error('Snapshot unavailable'));
+ });
+}
+export async function restoreEmpty(rows,active){
+ const db=await connect();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('vault','readwrite');
+  const records=tx.objectStore('vault');
+  const count=records.count();
+  count.onsuccess=()=>{
+   if(count.result||!active())return tx.abort();
+   try{for(const [id,value] of rows)records.add(value,id)}
+   catch{tx.abort()}
+  };
+  tx.oncomplete=()=>resolve();
+  tx.onabort=()=>reject(Error('Restore aborted'));
+ });
+}

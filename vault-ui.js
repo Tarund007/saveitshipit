@@ -1,3 +1,6 @@
+import {backup,readBackup,limit} from './backup.js';
+import {snapshotVault,restoreEmpty} from './vault.js';
+import {fileDigest,saveOnce} from './duplicates.js';
 import {enroll,quickKey} from './quick.js';
 import {updateQuick} from './vault.js';
 let promptController;
@@ -12,6 +15,7 @@ const note=text=>el('notice').textContent=text;
 let privateKey, key, epoch=0, timer, busy=false;
 function lock() {
   epoch++;
+  el('restorePass').value=el('backupFile').value='';
   promptController?.abort();
   el('enableQuick').checked=false;
   clearTimeout(timer);
@@ -231,6 +235,7 @@ async function setup(){
     }
     el('setupHelp').textContent=existing?'Enter your passphrase once to enable saving while locked.':'Create a passphrase once. You’ll need it to read saved forms. It cannot be recovered.';
   }
+  el('restorePanel').hidden=!dashboard||!!existing;
   quickControls(!!existing?.quick);
   el('repeat').hidden=!!existing;
   el('unlock').textContent=dashboard?(existing?'Unlock':'Create vault'):(existing?'Enable and save':'Create vault and save');
@@ -285,6 +290,8 @@ async function showVault(candidate,reader,active,message=''){
   const current=await store('get','header');
   if(!active())return;
   quickControls(!!current.quick);
+  el('restorePanel').hidden=true;
+  el('restorePass').value=el('backupFile').value='';
   privateKey=reader;
   key=candidate;
   el('locked').hidden=true;
@@ -331,7 +338,7 @@ async function saveCopy(active){
   const header=await store('get','header');
   const {key:writeKey,wrapped}=await newEnvelope(header.inbox,id);
   if(!active()||reviewed()?.snapshot!==copy.snapshot)return;
-  const attachments=[];
+  const attachments=[],digests=[];
   for(const choice of choices){
    if(!unchanged())return note('Selection changed. Review and save again.');
    try{
@@ -340,6 +347,7 @@ async function saveCopy(active){
     if(!active())return;
     if(typeof r?.result!=='string')throw Error();
     const data=Uint8Array.from(atob(r.result),ch=>ch.charCodeAt(0));
+    digests.push([choice.file.name,await fileDigest(data)]);
     attachments.push(await encryptFile(writeKey,id,choice.file,data));
     if(!active())return;
    }catch{
@@ -354,7 +362,10 @@ async function saveCopy(active){
   if(count===1)box.pdf=attachments[0].pdf;
   if(count>1)box.files=attachments.map(a=>a.pdf);
   if(!unchanged())return note('Selection changed. Review and save again.');
-  await store('add',box,id);
+  if(!await saveOnce(copy,digests,box,id,unchanged)){
+    if(active())note('No new copy saved.');
+    return;
+  }
   channel.postMessage('changed');
   if(!active())return;
   if(reviewed()?.snapshot===copy.snapshot){
@@ -370,3 +381,34 @@ el('erase').onclick=task(async active=>{
   if(active()){clearList();filter();note('All saved copies deleted.')}
 });
 setup().catch(()=>note('Browser storage unavailable.'));
+el('backup').onclick=task(async active=>{
+ if(!dashboard||!key)return;
+ try{
+  note('Verifying saved forms and files…');
+  const rows=await snapshotVault(limit,active);
+  if(!active())return;
+  const blob=await backup(rows,key,active);
+  if(!active())return;
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.download='saveitshipit-'+new Date().toISOString().slice(0,10)+'.sisbackup';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  note('Encrypted backup prepared. Check your downloads.');
+ }catch{if(active())note('Backup failed. Check for unreadable copies or a vault over 64 MiB.')}
+});
+el('restore').onclick=task(async active=>{
+ if(!dashboard||key)return;
+ const file=el('backupFile').files[0];
+ const password=el('restorePass').value;
+ el('restorePass').value='';
+ if(!file||file.size>limit||!password)return note('Choose a backup up to 64 MiB and enter its passphrase.');
+ try{
+  note('Verifying backup…');
+  const rows=await readBackup(file,password,active);
+  if(!active()||!confirm('Restore '+(rows.length-1)+' saved forms and their attachments to this empty vault?'))return;
+  await restoreEmpty(rows,active);
+  channel.postMessage('changed');
+  if(active())location.reload();
+ }catch{if(active())note('Nothing restored. Check the passphrase, file and available space. The vault must be empty.')}
+});

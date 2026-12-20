@@ -31,6 +31,11 @@
 <section id="vault">
 <div class="line"><h1>Local vault</h1><span class="badge">On this device</span></div>
 <button id="save" class="primary" hidden disabled>Save to vault</button>
+<details id="restorePanel" hidden><summary>Restore an encrypted backup</summary>
+<p>Choose a saveitshipit backup and enter its original vault passphrase. Restore works only before creating a vault.</p>
+<input type="file" id="backupFile" accept=".sisbackup" aria-label="Backup file">
+<input id="restorePass" type="password" autocomplete="off" placeholder="Original passphrase" aria-label="Original passphrase">
+<button id="restore">Verify and restore</button></details>
 <div id="locked">
 <button id="quick" hidden class="primary">Unlock with device</button>
 <p id="setupHelp">Unlock to read copies. Only you know the passphrase. It cannot be recovered.</p>
@@ -49,6 +54,8 @@
 <small id="count" aria-live="polite"></small>
 <label for="filter">Type</label><select id="filter"><option value="all">All copies</option><option value="preview">Previews</option><option value="attempted">Submission attempts</option></select>
 </aside><div><div id="records"></div><p id="empty" hidden></p></div></div>
+<button id="backup">Download encrypted backup</button>
+<small>Includes all saved forms and files, up to 64 MiB. Keep your passphrase. Quick Unlock stays on this device.</small>
 <button hidden id="disableQuick">Disable Quick Unlock</button>
 <details id="management"><summary>Manage vault</summary><p>This removes every saved copy, including hidden search results.</p>
 <button id="erase" class="danger">Delete all copies</button></details>

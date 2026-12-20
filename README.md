@@ -1,4 +1,4 @@
-# saveitshipit 0.5.2 · Chrome prototype
+# saveitshipit 0.5.3 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -9,7 +9,7 @@ Save this form opens a preview. Review detected files and use Save to vault to f
 Create a unique passphrase of at least 12 characters and repeat it. There is no recovery. Preview a synthetic HTTP(S) form, inspect every field and click Save to vault. Open My saved forms, unlock and view the copy. Verify a wrong passphrase fails. Lock, or leave the popup idle for 60 seconds. Delete one copy or delete all copies after confirmation. Bulk deletion retains the passphrase. Clear removes temporary review data separately.
 
 ## Privacy boundaries
-Only explicit saves write encrypted payloads to extension IndexedDB. PBKDF2-SHA-256 uses 600,000 iterations and a random 16-byte salt. AES-256-GCM uses a fresh 12-byte IV per write and authenticates the record ID. The dashboard holds the unlocked keys in memory. Record count, IDs and ciphertext sizes remain visible. No backup or sync. Deletion does not guarantee physical erasure. An unlocked device, malicious extension update or compromised browser can expose plaintext.
+Only explicit saves write encrypted payloads to extension IndexedDB. PBKDF2-SHA-256 uses 600,000 iterations and a random 16-byte salt. AES-256-GCM uses a fresh 12-byte IV per write and authenticates the record ID. The dashboard holds the unlocked keys in memory. Record count, IDs and ciphertext sizes remain visible. Backups are manual. No automatic sync. Deletion does not guarantee physical erasure. An unlocked device, malicious extension update or compromised browser can expose plaintext.
 
 Observed submissions use unencrypted browser session memory for up to two minutes of review with best-effort cleanup. Lock hides the vault and clears popup previews. Clear separately invalidates the observation. Navigation can discard attempts. A user report of success is not provider verification. Filtering can miss confidential details. No automatic persistent saving.
 
@@ -61,3 +61,10 @@ Open My saved forms in a full tab. Check Enable Quick Unlock when creating the v
 Requires a platform WebAuthn authenticator with user verification and PRF support. Availability varies. Your provider may sync the passkey, but the local vault is not uploaded by the extension. Anyone who can verify with the enrolled passkey and access this profile can unlock. Keep the original passphrase. Disable Quick Unlock from the unlocked dashboard to remove the local wrapped key. Delete unwanted passkeys separately in your provider, including any left after incomplete registration.
 
 The local header holds the credential ID, random PRF input, IV and authenticated wrapped vault key. No passphrase, biometric sample or PRF output is stored by the extension. The passphrase unlock path and 60-second idle lock remain available. A virtual authenticator test does not certify physical hardware.
+
+## 0.5.3 — local recovery and repeat saves
+In My saved forms, unlock and choose Download encrypted backup. The .sisbackup file contains all forms and their files, including items hidden by filters. Its limit is 64 MiB including overhead. An unreadable record prevents export. Keep the original passphrase separately and verify recovery in another profile before removing the extension. A backup remains after you delete the original records. Your downloads directory may be synced by other software.
+
+In a fresh profile with no vault, open My saved forms and choose Restore an encrypted backup before creating a vault. Enter the original vault passphrase. The extension checks the archive, every copy and each attached file before adding the complete set in one transaction. It refuses to merge or replace existing data. Deleting all copies retains the vault header. Quick Unlock must be set up again after restoring.
+
+During the next two minutes the extension warns if the latest save has the same origin, answers, review status and ordered attachment names and bytes. You can confirm intentional duplicates. Browser session memory temporarily holds a random secret and keyed receipt with the record ID and IV. Expiry is enforced at comparison and cleanup is best effort. No raw answers or filenames are placed in that receipt. Earlier copies are not compared. Pages on the same origin may share identical questions.

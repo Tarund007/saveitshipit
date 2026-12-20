@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {backup,readBackup} from '../backup.js';
+import {fileDigest,tag} from '../duplicates.js';
+import {derive,random,createInbox,newEnvelope,seal} from '../vault.js';
+import {encryptFile} from '../pdf.js';
+
+test('encrypted archive verifies master, record and attachment integrity before restore',async()=>{
+ const pass='sample only test';
+ const salt=random(16),master=await derive(pass,salt),inbox=await createInbox(master);
+ const header={salt,inbox,...await seal(master,'header','ready')};
+ const {key,wrapped}=await newEnvelope(inbox,'a');
+ const {meta,pdf}=await encryptFile(key,'a',{name:'demo.png',size:3},Uint8Array.of(9,8,7));
+ const record={...await seal(key,'a',{snapshot:{fields:[{value:'private string'}]},attachment:meta}),pdf,wrapped};
+ const rows=[['a',record],['header',header]];
+ const blob=await backup(rows,master);
+ assert.equal((await readBackup(blob,pass)).length,2);
+ assert.equal((await blob.text()).includes('private string'),false);
+ await assert.rejects(readBackup(blob,pass+'x'));
+ await assert.rejects(readBackup(blob.slice(0,-1),pass));
+ const bytes=new Uint8Array(await blob.arrayBuffer());
+ bytes[50]^=1;
+ await assert.rejects(readBackup(new Blob([bytes]),pass));
+ await assert.rejects(readBackup(blob,pass,()=>false));
+ new Uint8Array(pdf.data)[0]^=1;
+ await assert.rejects(backup(rows,master));
+});
+test('duplicate receipts distinguish file contents, site and review type',async()=>{
+ const copy={origin:'https://example.org',snapshot:{status:'preview',fields:[{label:'City',value:'Noida'}]}};
+ const secret=random(32);
+ const a=[['same.png',await fileDigest(Uint8Array.of(1))]];
+ const b=[['same.png',await fileDigest(Uint8Array.of(2))]];
+ const original=await tag(copy,a,secret);
+ assert.equal(original,await tag(copy,a,secret));
+ assert.notEqual(original,await tag(copy,b,secret));
+ assert.notEqual(original,await tag({...copy,origin:'https://other.test'},a,secret));
+ assert.notEqual(original,await tag(copy,a,random(32)));
+ copy.snapshot.status='attempted';
+ assert.notEqual(original,await tag(copy,a,secret));
+});

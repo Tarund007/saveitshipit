@@ -108,6 +108,10 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         popup.click("#save")
         popup.get_by_text("Saved to vault.",exact=False).wait_for()
         assert popup.is_hidden("#pass") and popup.is_hidden("#save")
+        popup.click("#capture")
+        popup.once("dialog",lambda dialog: dialog.dismiss())
+        popup.click("#save")
+        popup.get_by_text("No new copy saved.").wait_for()
         popup.close()
         ui.fill("#pass",password)
         ui.click("#unlock")
@@ -136,6 +140,10 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.reload()
         ui.click("#quick")
         ui.get_by_text("2 of 2 copies").wait_for()
+        with ui.expect_download() as archive:
+            ui.click("#backup")
+        payload=archive.value.path().read_bytes()
+        assert b"Locked save" not in payload
         ui.once("dialog",lambda dialog: dialog.accept())
         ui.click("#disableQuick")
         ui.get_by_text("Quick Unlock disabled.",exact=False).wait_for()
@@ -156,3 +164,38 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         print("PASS installed self-checks")
     finally:
         ctx.close()
+
+    with TemporaryDirectory() as fresh:
+        other=pw.chromium.launch_persistent_context(
+            fresh,channel="chromium",headless=True,ignore_default_args=["--disable-extensions"],
+            args=[f"--disable-extensions-except={root}",f"--load-extension={root}"])
+        try:
+            page=other.new_page()
+            page.set_default_timeout(12000)
+            page.goto(worker.url.split("/dist/")[0]+"/popup.html#dashboard")
+            page.click("#restorePanel summary")
+            page.locator("#backupFile").set_input_files({"name":"test.sisbackup","mimeType":"application/octet-stream","buffer":payload})
+            page.fill("#restorePass",password+"x")
+            page.click("#restore")
+            page.get_by_text("Nothing restored.",exact=False).wait_for()
+            assert page.evaluate("async () => (await import('./vault.js')).store('getAllKeys')")==[]
+            page.fill("#restorePass",password)
+            page.once("dialog",lambda dialog:dialog.accept())
+            page.click("#restore")
+            page.get_by_role("button",name="Unlock",exact=True).wait_for()
+            assert page.is_hidden("#quick") and page.is_hidden("#restorePanel")
+            page.fill("#pass",password)
+            page.click("#unlock")
+            page.get_by_text("2 of 2 copies").wait_for()
+            page.get_by_role("button",name="https://locked.example").click()
+            page.once("dialog",lambda dialog:dialog.accept())
+            with page.expect_download() as downloaded:
+                page.get_by_role("button",name="Download file 2").click()
+            assert downloaded.value.path().read_bytes()==b"b"
+            assert page.evaluate("""async () => {
+              const {restoreEmpty}=await import('./vault.js');
+              try{await restoreEmpty([['b',{}]],()=>true);return false}catch{return true}
+            }""")
+            print("PASS clean profile restore, passphrase rejection, restored file, no overwrite")
+        finally:
+            other.close()

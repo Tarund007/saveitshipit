@@ -147,7 +147,7 @@ chrome.tabs.onUpdated.addListener((id:number,change:any,tab:any)=>{
 });
 
 // Sweep expired records even when the popup is closed. Alarms are best effort.
-async function sweep(){const all=await chrome.storage.session.get(null);const expired=Object.keys(all).filter(k=>k.startsWith('tab:') && (!Number.isFinite(all[k]?.expires)||all[k].expires<=Date.now()));if(expired.length)await chrome.storage.session.remove(expired);}
+async function sweep(){const all=await chrome.storage.session.get(null);const expired=Object.keys(all).filter(k=>(k.startsWith('tab:')||k==='recentSave') && (!Number.isFinite(all[k]?.expires)||all[k].expires<=Date.now()));if(expired.length)await chrome.storage.session.remove(expired);}
 async function initialize(){await chrome.storage.session.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});if(!await chrome.alarms.get('expiry'))await chrome.alarms.create('expiry',{periodInMinutes:0.5});await sweep();}
 chrome.alarms.onAlarm.addListener((a:any)=>{if(a.name==='expiry')void serial(sweep).catch(()=>{});});
 void serial(initialize).catch(()=>{});
