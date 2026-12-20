@@ -1,9 +1,33 @@
-<!doctype html><html><head><meta charset="utf-8"><style>body{font:14px system-ui;width:320px;padding:16px;color:#17252a}input{width:95%;padding:9px;margin:3px 0}button{padding:10px;margin:4px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><h2>saveitshipit</h2><p>Observed answers stay in temporary browser memory for up to two minutes of review. Navigation can discard them. Use demo data only.</p><label>Mode <select id="mode"><option value="ask">Ask before accepting</option><option value="manual">Manual preview (Clear to stop watching)</option></select></label><p>Only Save encrypted copy writes to the vault.</p><button id="watch">Watch next submit for 30s</button><button id="review">Review observed submission</button><div id="forms"></div><button id="attest" hidden>I saw the site's success message</button><button id="approve"  hidden>Accept in memory</button><p id="status" aria-live="polite"></p><button id="capture">Preview form</button><button id="clear">Clear</button><pre id="result" aria-live="polite"></pre><script type="module" src="dist/popup.js"></script><hr><h3>Local vault</h3>
-<p>Test data only. Lost passphrases cannot be recovered. Removing the extension can erase saved copies.</p>
-<div id="locked"><input type="password" autocomplete="off" id="pass" aria-label="Passphrase" placeholder="Passphrase · 12+ characters">
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My vault · saveitshipit</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#baf276"/><path d="M10 8h12v17l-6-4-6 4z" fill="#163827"/><path d="m13 14 2 2 4-4" fill="none" stroke="#baf276" stroke-width="2"/></svg>
+<strong>saveitshipit</strong><select id="theme" aria-label="Appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></header>
+<main>
+<section id="capturePanel">
+<div class="line"><h2>Capture</h2><a href="popup.html#dashboard" target="_blank" rel="noopener">Open dashboard ↗</a></div>
+<div class="line"><button id="capture" class="primary">Preview form</button><button id="clear">Clear</button></div>
+<label>Capture mode <select id="mode"><option value="ask">Ask before saving</option><option value="manual">Manual preview</option></select></label>
+<div class="line"><button id="watch">Watch next submit · 30s</button><button id="review">Review</button></div>
+<small>Review within 2 minutes. Navigation may discard an attempt. Clear stops pending saves.</small>
+<div id="forms"></div><pre id="result" aria-live="polite"></pre>
+<button id="attest" hidden>I saw the site confirm delivery</button><button id="approve" hidden>Accept temporarily</button><p id="status" role="status"></p>
+</section>
+<section id="vault">
+<div class="line"><h1>Local vault</h1><span class="badge">On this device</span></div>
+<div id="locked">
+<p>Unlock to read or save copies. Only you know the passphrase. It cannot be recovered.</p>
+<input type="password" autocomplete="off" id="pass" aria-label="Passphrase" placeholder="Passphrase · 12+ characters">
 <input type="password" autocomplete="off" id="repeat" aria-label="Repeat passphrase" placeholder="Repeat passphrase" hidden>
-<button id="unlock" disabled>Opening storage…</button></div>
+<button id="unlock" class="primary" disabled>Opening storage…</button></div>
 <p role="status" id="notice"></p>
-<div id="unlocked" hidden><button id="save">Save encrypted copy</button> <button id="lock">Lock</button>
-<div id="records"></div><button id="erase">Delete all copies</button></div>
-<script type="module" src="vault-ui.js"></script></body></html>
+<div id="unlocked" hidden>
+<div class="line"><button id="save" class="primary">Save encrypted copy</button><button id="lock">Lock</button></div>
+<label for="search">Saved copies</label>
+<input type="search" id="search" placeholder="Search website, question or answer" autocomplete="off" spellcheck="false">
+<small id="count" aria-live="polite"></small><div id="records"></div>
+<button id="erase" class="danger">Delete all copies</button>
+</div></section>
+<footer>Test data only · Removing the extension can erase your vault.</footer>
+</main><script type="module" src="vault-ui.js"></script></body></html>

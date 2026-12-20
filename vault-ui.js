@@ -1,3 +1,4 @@
+import {describe,matches} from './history.js';
 import {random,derive,seal,open,store} from './vault.js';
 import {reviewed,discardPreview} from './dist/popup.js';
 const el=id=>document.getElementById(id);
@@ -8,7 +9,7 @@ function lock() {
   clearTimeout(timer);
   key=undefined;
   el('pass').value=el('repeat').value='';
-  el('records').replaceChildren();
+  clearList();
   el('unlocked').hidden=true;
   el('locked').hidden=false;
   discardPreview();
@@ -21,7 +22,7 @@ function touch() {
 }
 for(const event of ['pointerdown','keydown','wheel'])document.addEventListener(event,touch);
 window.addEventListener('pagehide',lock);
-el('lock').onclick=lock;
+el('lock').onclick=()=>{lock();channel.postMessage('lock')};
 function task(fn) {
   return async()=>{
     if(busy)return;
@@ -32,32 +33,106 @@ function task(fn) {
     finally{busy=false}
   };
 }
-async function list(active) {
-  const ids=await store('getAllKeys');
-  if(!active())return;
-  const root=el('records');
-  root.replaceChildren();
-  for(const id of ids.filter(x=>x!=='header')){
-    const row=document.createElement('div');
-    const view=document.createElement('button'),remove=document.createElement('button');
-    const body=document.createElement('pre');
-    view.textContent='View copy '+(root.childElementCount+1);
-    view.onclick=task(async valid=>{
-      if(body.textContent){body.textContent='';return}
-      const box=await store('get',id);
-      if(!valid())return;
-      const value=await open(key,id,box);
-      if(valid())body.textContent=JSON.stringify(value,null,2);
-    });
-    remove.textContent='Delete';
-    remove.onclick=task(async valid=>{
-      if(!confirm('Delete this encrypted copy permanently?'))return;
-      await store('delete',id);
-      if(valid()){row.remove();note('Copy deleted.')}
-    });
-    row.append(view,remove,body);
-    root.append(row);
+const dashboard=location.hash==='#dashboard';
+document.body.classList.toggle('dashboard',dashboard);
+const system=matchMedia('(prefers-color-scheme: dark)');
+const theme=el('theme');
+theme.value=localStorage.getItem('appearance')||'auto';
+function paint(){
+ document.documentElement.dataset.theme=theme.value==='auto'?(system.matches?'dark':'light'):theme.value;
+}
+theme.onchange=()=>{localStorage.setItem('appearance',theme.value);paint()};
+system.onchange=paint;
+paint();
+const channel=new BroadcastChannel('vault-updates');
+channel.onmessage=()=>{if(key)lock()};
+const root=el('records');
+const search=el('search');
+let entries=[];
+function clearList(){
+ entries=[];
+ root.replaceChildren();
+ search.value='';
+ el('count').textContent='';
+}
+function filter(){
+ let shown=0;
+ for(const {item,row} of entries){
+  row.hidden=!matches(item,search.value);
+  if(!row.hidden)shown++;
+ }
+ el('count').textContent=entries.length?shown+' of '+entries.length+' copies':'No saved copies yet.';
+ el('erase').hidden=!entries.length;
+}
+search.oninput=filter;
+function node(tag,text){
+ const element=document.createElement(tag);
+ element.textContent=text;
+ return element;
+}
+function render(id,copy,item){
+ const row=document.createElement('article');
+ const view=node('button',item.origin);
+ const body=document.createElement('div');
+ body.hidden=true;
+ view.setAttribute('aria-expanded','false');
+ view.onclick=()=>{
+  body.hidden=!body.hidden;
+  view.setAttribute('aria-expanded',String(!body.hidden));
+  if(body.hidden){body.replaceChildren();return}
+  const dl=document.createElement('dl');
+  for(const [question,answer] of item.fields)dl.append(node('dt',question),node('dd',answer));
+  body.append(dl);
+  if(dashboard){
+   const json=node('button','Export JSON'),pdf=node('button','Print / Save PDF');
+   json.onclick=()=>{
+    if(!key||!confirm('Download an unencrypted file containing these answers?'))return;
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(copy,null,2)],{type:'application/json'}));
+    link.download='saveitshipit-'+id+'.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+   };
+   pdf.onclick=()=>{
+    if(!key||!confirm('Printed copies and PDFs are unencrypted. Continue?'))return;
+    row.classList.add('printing');
+    try{window.print()}finally{row.classList.remove('printing')}
+   };
+   body.append(json,pdf);
   }
+  const remove=node('button','Delete copy');
+  remove.className='danger';
+  remove.onclick=task(async valid=>{
+   if(!confirm('Delete this encrypted copy permanently?'))return;
+   await store('delete',id);
+   channel.postMessage('changed');
+   if(valid()){row.remove();entries=entries.filter(e=>e.row!==row);filter();note('Copy deleted.')}
+  });
+  body.append(remove);
+ };
+ row.append(view,node('small',item.time+' · '+item.status+' · '+item.fields.length+' answers'),body);
+ root.append(row);
+ entries.push({row,item});
+}
+async function list(active){
+ clearList();
+ const ids=await store('getAllKeys');
+ const copies=[];
+ let failed=0;
+ for(const id of ids.filter(x=>x!=='header')){
+  if(!active())return;
+  try{
+   const box=await store('get',id);
+   if(!active())return;
+   const copy=await open(key,id,box);
+   copies.push({id,copy,item:describe(copy)});
+  }catch{failed++}
+ }
+ if(!active())return;
+ copies.sort((a,b)=>Date.parse(b.copy.savedAt)-Date.parse(a.copy.savedAt));
+ for(const {id,copy,item} of copies)render(id,copy,item);
+ filter();
+ if(failed)note(failed+' unreadable copies omitted. Delete all also removes unreadable copies.');
 }
 async function setup(){
   const existing=await store('get','header');
@@ -100,6 +175,7 @@ el('save').onclick=task(async active=>{
   const box=await seal(key,id,{...copy,savedAt:new Date().toISOString()});
   if(!active()||reviewed()?.snapshot!==copy.snapshot)return;
   await store('add',box,id);
+  channel.postMessage('changed');
   if(!active())return;
   if(reviewed()?.snapshot===copy.snapshot)discardPreview();
   note('Encrypted copy saved on this device.');
@@ -108,6 +184,7 @@ el('save').onclick=task(async active=>{
 el('erase').onclick=task(async active=>{
   if(!key||!confirm('Permanently delete ALL saved copies? Your passphrase stays unchanged.'))return;
   await store('delete',IDBKeyRange.upperBound('header',true));
-  if(active()){el('records').replaceChildren();note('All saved copies deleted.')}
+  channel.postMessage('changed');
+  if(active()){clearList();filter();note('All saved copies deleted.')}
 });
 setup().catch(()=>note('Browser storage unavailable.'));

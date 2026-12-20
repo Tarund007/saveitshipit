@@ -7,6 +7,12 @@ function unsupported(url) {
 }
 const output = $('result'), consent = new Consent();
 let generation = 0, pending, origin = '', accepted = [];
+function format(s) {
+    return [
+        s.fields.length + ' answers · ' + s.excluded + ' excluded',
+        ...s.fields.map((f)=>f.label.trim().replace(/:$/, '') + '\n' + f.value)
+    ].join('\n\n');
+}
 async function run(mode, selection = -1) {
     const current = reset();
     pending = undefined;
@@ -52,7 +58,7 @@ async function run(mode, selection = -1) {
             return;
         }
         pending = s;
-        output.textContent = JSON.stringify(s, null, 2);
+        output.textContent = format(s);
         $('approve').hidden = !s.fields.length;
     } catch  {
         if (current === generation) output.textContent = 'Cannot access this page.';
@@ -110,7 +116,7 @@ async function action(type) {
             origin = record.origin;
             attested = !!record.userAttested;
             expiresAt = record.expires;
-            output.textContent = record.origin + '\n' + JSON.stringify(record.snapshot, null, 2);
+            output.textContent = record.origin + '\n' + format(record.snapshot);
             $('attest').hidden = !!record.userAttested;
             $('approve').hidden = !!record.accepted;
             $('status').textContent = (record.userAttested ? 'Success reported by you.' : 'Attempt only. Delivery unknown.') + (record.accepted ? ' Accepted temporarily.' : '');

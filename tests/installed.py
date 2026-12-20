@@ -38,7 +38,7 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
             const {store,seal,derive}=await import('./vault.js');
             const h=await store('get','header');
             const k=await derive('demo-only-passphrase',h.salt);
-            await store('add',await seal(k,'a',{answer:'Example value'}),'a');
+            await store('add',await seal(k,'a',{origin:'https://example.test',savedAt:new Date().toISOString(),snapshot:{status:'preview',fields:[{label:'Name',value:'Example value'}]}}),'a');
         }""")
         ui.reload()
         ui.fill("#pass", password+"x")
@@ -47,10 +47,13 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         assert ui.is_hidden("#unlocked")
         ui.fill("#pass", password)
         ui.click("#unlock")
-        ui.get_by_text("View copy 1").click()
-        ui.locator("#records pre").filter(has_text="Example value").wait_for()
+        ui.fill("#search","absent")
+        ui.get_by_text("0 of 1 copies").wait_for()
+        ui.fill("#search","Example value")
+        ui.get_by_role("button",name="https://example.test").click()
+        ui.locator("#records dd").filter(has_text="Example value").wait_for()
         ui.click("#lock")
-        assert ui.locator("#records").inner_text()==""
+        assert ui.locator("#records").text_content()=="" and ui.input_value("#search")==""
         ui.fill("#pass",password)
         ui.click("#unlock")
         ui.once("dialog",lambda dialog: dialog.accept())

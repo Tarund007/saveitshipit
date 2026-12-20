@@ -6,7 +6,7 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
  const elements=Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m=>[m[1],{replaceChildren(){}}]));
  globalThis.document={getElementById:id=>elements[id]};
  globalThis.window=globalThis;
- const record={origin:'https://example.test',nonce:'demo',expires:Date.now()+5000,snapshot:{status:'attempted'}};
+ const record={origin:'https://example.test',nonce:'demo',expires:Date.now()+5000,snapshot:{status:'attempted',excluded:0,fields:[{label:'City:',value:'Demo'}]}};
  const calls=[];
  globalThis.chrome={tabs:{query:async()=>[{id:1}]},runtime:{sendMessage:async m=>{
   calls.push(m);

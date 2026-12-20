@@ -6,6 +6,9 @@ const restricted='Open a regular HTTP or HTTPS form page. Chrome internal pages 
 function unsupported(url?:string){return !!url && !/^https?:/i.test(url)}
 const output=$('result'), consent=new Consent();
 let generation=0, pending:Snapshot|undefined, origin='', accepted:Snapshot[]=[];
+function format(s:Snapshot){
+ return [s.fields.length+' answers · '+s.excluded+' excluded',...s.fields.map(f=>f.label.trim().replace(/:$/,'')+'\n'+f.value)].join('\n\n');
+}
 async function run(mode:'manual'|'watch',selection=-1){
  const current=reset(); pending=undefined; $('approve').hidden=true; $('forms').replaceChildren(); output.textContent=mode==='watch'?'Armed for 30 seconds. Keep this popup open.':'Reading…';
  try {const [tab]=await chrome.tabs.query({active:true,currentWindow:true}); if(tab?.id===undefined) throw Error(); if(unsupported(tab.url)){if(current===generation)output.textContent=restricted;return;} const site=new URL(tab.url||'').origin;
@@ -13,7 +16,7 @@ async function run(mode:'manual'|'watch',selection=-1){
  const s=response?.result as Snapshot|null; origin=site;
  if(!s){output.textContent='No submission observed.';return;}
  if(s.candidates?.length){output.textContent='Choose one form.';s.candidates.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>void run('manual',i);$('forms').append(b);});return;}
- pending=s; output.textContent=JSON.stringify(s,null,2); $('approve').hidden=!s.fields.length;
+ pending=s; output.textContent=format(s); $('approve').hidden=!s.fields.length;
  }catch{if(current===generation)output.textContent='Cannot access this page.';}
 }
 let nonce:string|undefined;
@@ -49,7 +52,7 @@ async function action(type:string){
    }
    nonce=record.nonce;
    pending=record.snapshot; origin=record.origin; attested=!!record.userAttested; expiresAt=record.expires;
-   output.textContent=record.origin+'\n'+JSON.stringify(record.snapshot,null,2);
+   output.textContent=record.origin+'\n'+format(record.snapshot);
    $('attest').hidden=!!record.userAttested;
    $('approve').hidden=!!record.accepted;
    $('status').textContent=(record.userAttested?'Success reported by you.':'Attempt only. Delivery unknown.')+
