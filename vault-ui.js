@@ -16,13 +16,14 @@ function note(text,tone='info'){
  panel.dataset.tone=tone;
  panel.textContent=text;
 }
-let privateKey, key, epoch=0, timer, busy=false;
+let privateKey, key, epoch=0, timer, idleUntil=0, busy=false;
 function lock() {
   epoch++;
   el('restorePass').value=el('backupFile').value='';
   promptController?.abort();
   el('enableQuick').checked=false;
   clearTimeout(timer);
+  idleUntil=0;
   privateKey=key=undefined;
   el('pass').value=el('repeat').value='';
   clearList();
@@ -31,22 +32,34 @@ function lock() {
   discardPreview();
   note('Locked');
 }
-function touch() {
-  if (!key) return;
+function expired(){
+ if(!key||!idleUntil||Date.now()<idleUntil)return false;
+ lock();
+ note('Locked after 60 seconds of inactivity.');
+ return true;
+}
+function touch(event) {
+  if(!key||expired()||(event&&!event.isTrusted))return;
+  idleUntil=Date.now()+60000;
   clearTimeout(timer);
   timer=setTimeout(lock,60000);
 }
-for(const event of ['pointerdown','keydown','wheel'])document.addEventListener(event,touch);
+for(const event of ['pointerdown','keydown','wheel'])document.addEventListener(event,touch,true);
+for(const event of ['focus','pageshow'])window.addEventListener(event,expired);
+document.addEventListener('visibilitychange',expired);
+document.addEventListener('click',event=>{
+ if(expired()){event.stopImmediatePropagation();event.preventDefault()}
+},true);
 window.addEventListener('pagehide',lock);
 el('lock').onclick=()=>{lock();channel.postMessage('lock')};
 function task(fn) {
   return async event=>{
-    if(busy)return;
+    if(busy||expired())return;
     const button=event?.currentTarget;
     if(button?.tagName==='BUTTON')button.setAttribute('aria-busy','true');
     busy=true;
     const version=epoch;
-    try{await fn(()=>version===epoch)}
+    try{await fn(()=>!expired()&&version===epoch)}
     catch(error){if(version===epoch)note(error?.name==='QuotaExceededError'?'Storage full. Free space and try again.':'Could not complete. Check the passphrase and local storage.')}
     finally{busy=false;button?.removeAttribute('aria-busy')}
   };

@@ -1,4 +1,4 @@
-# saveitshipit 0.5.6 · Chrome prototype
+# saveitshipit 0.5.7 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -79,3 +79,10 @@ Largest first sorts by encrypted payload size. Totals include record and attachm
 
 ## 0.5.6 — first use and keyboard controls
 The popup expands How to save a form until a vault exists. Expand it again at any time. Press Enter in the first passphrase field to move to confirmation during setup. Enter in the confirmation field creates the vault or creates and saves from the popup. On returning visits, Enter unlocks the dashboard. The preview timer shows the remaining review window. Closing the popup discards manual previews. Wait for the saved message before closing.
+
+## 0.5.7 — Phase 5.6 compatibility checks
+Run tests/phase56.py with Playwright for offline identity and payment fixtures, a 1,000-control timing sample and a simulated two-section Google Form. The capture cap is 100 answers. Timings are runner-specific. The installed test restarts a disposable profile offline and checks idle locking when timers are delayed. A controlled restart does not simulate power loss.
+
+tests/public_forms.py requests the public httpbin and Selenium test forms in disposable contexts on main pushes. It blocks external scripts and resources and goes offline before filling synthetic text. No form is submitted. UNVERIFIED indicates the external page could not be checked. This checks the capture function against public markup, not actual toolbar permissions. No extra extension permissions are required.
+
+Review every preview. Sensitive-field screening is heuristic and attachments retain all contents. Live provider flows, physical passkeys and independent security review remain open beta checks. Do not use sensitive data in testing.

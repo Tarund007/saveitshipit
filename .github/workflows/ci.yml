@@ -18,6 +18,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m playwright install --with-deps chromium
+      - run: python tests/phase56.py
       - run: python tests/installed.py
       - run: python tests/browser.py
       - run: python tests/custom.py
@@ -28,3 +29,7 @@ jobs:
           python tests/installed.py
           python tests/browser.py
           python tests/custom.py
+          python tests/phase56.py
+      - name: Public test form previews
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python tests/public_forms.py

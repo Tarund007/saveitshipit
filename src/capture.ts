@@ -2,7 +2,7 @@
 export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exactRoot?: HTMLFormElement, ticket?:string, site?:string, formId?:string, deadline?:number) {
  type Field={label:string;value:string};
  type Snapshot={fields:Field[];status:'preview'|'attempted';excluded:number;skips?:import('./exclusions.js').Skip[]; candidates?:string[]};
- const blocked=/password|passcode|secret|token|otp|\bpin\b|cvv|cvc|card|credit|debit|bank|account|routing|iban|aadhaar|aadhar|ssn|social.security|passport|tax.id|\bpan\b|security.code|medical|health|one.time|credential|authentication|salary|income/i;
+ const blocked=/password|passcode|passphrase|verification[ _-]*code|auth[ _-]*code|security[ _-]*answer|recovery[ _-]*(code|key|phrase)|upi[ _-]*pin|mpin|secret|token|otp|\bpin\b|cvv|cvc|card|credit|debit|bank|account|routing|iban|aadhaar|aadhar|ssn|social.security|passport|tax.id|\bpan\b|security.code|medical|health|one.time|credential|authentication|salary|income/i;
  const secretValue=/(?:\d[ -]?){12,19}|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i;
  function question(el:Element){
   const item=el.closest('[role="listitem"]');
@@ -17,6 +17,15 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
    if(controls)return Array.from(controls as HTMLCollection).filter(el=>el.matches(selector)) as T[];
   }
   return Array.from(root.querySelectorAll<T>(selector));
+ }
+ function privateGroup(el:Element){
+  for(let parent=el.parentElement;parent;parent=parent.parentElement){
+   if(!parent.matches('fieldset,[role=group],[role=radiogroup],[role=listitem],[role=listbox]'))continue;
+   const title=parent.querySelector(':scope > legend,:scope > [role=heading]')?.textContent;
+   const context=[title,parent.getAttribute('aria-label'),references(parent)].join(' ');
+   if(blocked.test(context)||secretValue.test(context))return true;
+  }
+  return false;
  }
  const positions:number[]=[];
  const nodes=new Map<number,WeakRef<Element>>();
@@ -35,17 +44,17 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   for(const el of controls){
    position++;current=el;
    if(fields.length>=100) break;
-   if(el.matches(':disabled') || !el.getClientRects().length || getComputedStyle(el).visibility!=='visible') continue;
+   if(el.matches(':disabled') || el.closest('[inert],[aria-hidden="true"],[aria-disabled="true"]') || !el.getClientRects().length || getComputedStyle(el).visibility!=='visible') continue;
    if(el instanceof HTMLInputElement && !['text','email','tel','url','number','date','time','radio','checkbox'].includes(el.type)){skip(el.type==='file'?'file':el.type==='password'?'password':'unsupported');continue;}
    if(el instanceof HTMLInputElement && ['radio','checkbox'].includes(el.type) && !el.checked) continue;
    const referenced=references(el);
    const group=el.closest('fieldset,[role="group"],[role="radiogroup"], [role="listitem"]');
    const context=question(el)||group?.querySelector('legend,[role="heading"]')?.textContent||group?.getAttribute('aria-label')||references(group)||'';
    const label=[context,Array.from(el.labels??[]).map(x=>x.textContent??'').join(' ').trim()||el.getAttribute('aria-label')||referenced].filter(Boolean).join(' — ');
-   if(!label || secretValue.test(label) || blocked.test([label,el.getAttribute('aria-label'),el.name,el.id,el.autocomplete,el.getAttribute('placeholder'),referenced,references(group),group?.getAttribute('aria-label')].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)){skip(!label?'unlabeled':'private');continue;}
+   if(!label || privateGroup(el) || secretValue.test(label) || blocked.test([label,el.getAttribute('aria-label'),el.name,el.id,el.autocomplete,el.getAttribute('placeholder'),referenced,references(group),group?.getAttribute('aria-label')].join(' ')) || /(?:^|\s)(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)){skip(!label?'unlabeled':'private');continue;}
    const value=el instanceof HTMLSelectElement ? Array.from(el.selectedOptions).map(x=>x.textContent??'').join(', ') : el.value;
    if(!value) continue;
-   if(/\b(?:\d[ -]?){12,19}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i.test(value)){skip('pattern');continue;}
+   if(secretValue.test(value)){skip('pattern');continue;}
    remember();positions.push(position);
    fields.push({label:label.slice(0,200),value:value.slice(0,4000)});
   }
@@ -59,7 +68,7 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
    const group=el.closest('[role="radiogroup"],[role="group"],[role="listitem"]');
    const label=question(el)||control.getAttribute('aria-labelledby')?.split(/\s+/).map(id=>document.getElementById(id)?.textContent).join(' ').trim()||group?.getAttribute('aria-label')||group?.querySelector('[role="heading"]')?.textContent||references(group)||'';
    const value=el.getAttribute('aria-label')||el.textContent||'';
-   if(!label || !value || secretValue.test(label+' '+value) || blocked.test([label,value,references(group),references(control),group?.getAttribute('aria-label'),control.getAttribute('aria-label')].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)){skip(!label?'unlabeled':!value?'empty':'private');continue;}
+   if(!label || !value || privateGroup(el) || secretValue.test(label+' '+value) || blocked.test([label,value,references(group),references(control),group?.getAttribute('aria-label'),control.getAttribute('aria-label')].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)){skip(!label?'unlabeled':!value?'empty':'private');continue;}
    remember();positions.push(position);
    fields.push({label:label.slice(0,200),value:value.slice(0,4000)});
   }
@@ -78,7 +87,8 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   const files:{id:string,name:string,size:number}[]=[];
   const ids:WeakMap<File,string>=(globalThis as any).__sisFileIds??=new WeakMap();
   for(const input of nativeControls<HTMLInputElement>(root,'input[type=file]')){
-   if(input.disabled || input.matches?.(':disabled') || input.webkitdirectory)continue;
+   if(input.disabled || input.matches?.(':disabled') || input.webkitdirectory ||
+      input.closest?.('[inert]') || privateGroup(input))continue;
    for(const file of Array.from(input.files??[])){
     fileCount++;
     if(files.length>=100)continue;

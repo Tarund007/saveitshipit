@@ -254,6 +254,33 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
               const {restoreEmpty}=await import('./vault.js');
               try{await restoreEmpty([['b',{}]],()=>true);return false}catch{return true}
             }""")
+            page.evaluate("""() => {
+                const now=Date.now();
+                Date.now=()=>now+61000;
+                window.dispatchEvent(new Event('focus'));
+            }""")
+            page.wait_for_selector("#locked")
+            assert not page.locator("#records").text_content()
+            print("PASS delayed idle timer on resume")
             print("PASS clean profile restore, passphrase rejection, restored file, no overwrite")
         finally:
             other.close()
+
+        # Relaunch the same profile offline. No decrypted results should survive.
+        restarted=pw.chromium.launch_persistent_context(
+            fresh,channel="chromium",headless=True,ignore_default_args=["--disable-extensions"],
+            args=[f"--disable-extensions-except={root}",f"--load-extension={root}"])
+        try:
+            restarted.set_offline(True)
+            test=restarted.new_page()
+            test.set_default_timeout(12000)
+            test.goto(worker.url.split("/dist/")[0]+"/popup.html#dashboard")
+            test.get_by_role('button',name='Unlock',exact=True).wait_for()
+            assert test.is_hidden('#unlocked')
+            assert test.evaluate("chrome.storage.session.get(null)")=={}
+            test.fill('#pass',password)
+            test.click('#unlock')
+            test.get_by_text('2 of 2 copies').wait_for()
+            print('PASS offline browser restart and vault recovery')
+        finally:
+            restarted.close()
