@@ -1,3 +1,4 @@
+import { locate } from './locate.js';
 import { explain } from './exclusions.js';
 import { capture } from './capture.js';
 import { Consent } from './consent.js';
@@ -17,6 +18,82 @@ function format(s) {
         ...s.fields.map((f)=>f.label.trim().replace(/:$/, '') + '\n' + f.value)
     ].join('\n\n');
 }
+let stopLocator;
+function interactive(s, positions, ticket, tabId, documentId) {
+    const hint = $('locHint');
+    hint.hidden = false;
+    const prompt = 'Hover or focus a row to find it on the form.';
+    hint.textContent = prompt;
+    let serial = 0, timer;
+    function point(position) {
+        const sequence = ++serial;
+        const fail = ()=>{
+            if (sequence === serial && position) hint.textContent = 'Field unavailable. Preview the form again.';
+        };
+        void chrome.scripting.executeScript({
+            target: {
+                tabId,
+                documentIds: [
+                    documentId
+                ]
+            },
+            func: locate,
+            args: [
+                ticket,
+                sequence,
+                position
+            ]
+        }).then((r)=>{
+            if (!r[0]?.result) fail();
+        }).catch(fail);
+    }
+    function clear() {
+        clearTimeout(timer);
+        point(0);
+        hint.textContent = prompt;
+    }
+    stopLocator = clear;
+    function button(pos, text) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'locate';
+        const tag = document.createElement('strong');
+        tag.textContent = 'Field ' + pos;
+        const content = document.createElement('span');
+        content.textContent = text;
+        b.append(tag, content);
+        function show() {
+            clearTimeout(timer);
+            hint.textContent = 'Locating field ' + pos + '…';
+            point(pos);
+            hint.textContent = prompt;
+        }
+        b.onmouseenter = ()=>{
+            clearTimeout(timer);
+            timer = window.setTimeout(show, 180);
+        };
+        b.onfocus = show;
+        b.onclick = show;
+        b.onmouseleave = clear;
+        b.onblur = clear;
+        return b;
+    }
+    const why = $('whyList');
+    why.replaceChildren();
+    for (const skip of s.skips || []){
+        const reason = explain({
+            excluded: 1,
+            skips: [
+                skip
+            ]
+        }).split(' — ').slice(1).join(' — ');
+        why.append(button(skip.position, reason));
+    }
+    if (s.excluded > (s.skips?.length || 0)) why.append('Additional fields excluded.');
+    output.textContent = s.fields.length + ' answers';
+    s.fields.forEach((field, i)=>output.append(button(positions[i], field.label.trim() + '\n' + field.value)));
+}
+window.addEventListener?.('pagehide', ()=>stopLocator?.());
 async function run(mode, selection = -1) {
     const current = reset();
     pending = undefined;
@@ -34,6 +111,7 @@ async function run(mode, selection = -1) {
             return;
         }
         const site = new URL(tab.url || '').origin;
+        const ticket = crypto.randomUUID();
         const [response] = await chrome.scripting.executeScript({
             target: {
                 tabId: tab.id
@@ -43,7 +121,7 @@ async function run(mode, selection = -1) {
                 mode,
                 selection,
                 null,
-                crypto.randomUUID()
+                ticket
             ]
         });
         if (current !== generation) return;
@@ -63,7 +141,7 @@ async function run(mode, selection = -1) {
             });
             return;
         }
-        const { files = [], ...answers } = s;
+        const { files = [], positions = [], ...answers } = s;
         pending = answers;
         const documentId = response.documentId;
         if (documentId && files.length) {
@@ -81,6 +159,7 @@ async function run(mode, selection = -1) {
             $('pdfPanel').hidden = false;
         } else $('pdfHelp').hidden = false;
         output.textContent = format(s);
+        if (documentId && positions.length === s.fields.length) interactive(s, positions, ticket, tab.id, documentId);
         $('approve').hidden = !s.fields.length;
     } catch  {
         if (current === generation) output.textContent = 'Cannot access this page.';
@@ -103,6 +182,9 @@ export function selectedPdf() {
     };
 }
 function reset() {
+    stopLocator?.();
+    stopLocator = undefined;
+    $('locHint').hidden = true;
     $('why').hidden = true;
     $('why').open = false;
     $('whyList').textContent = '';

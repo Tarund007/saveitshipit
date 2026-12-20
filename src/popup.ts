@@ -1,3 +1,4 @@
+import {locate} from './locate.js';
 import {explain} from './exclusions.js';
 import {capture} from './capture.js';
 import {Consent,type Snapshot,type Mode} from './consent.js';
@@ -13,14 +14,66 @@ function format(s:Snapshot){
  $('whyList').textContent=s.excluded?explain(s):'';
  return [s.fields.length+' answers'+(s.excluded?'':' · 0 excluded'),...s.fields.map(f=>f.label.trim().replace(/:$/,'')+'\n'+f.value)].join('\n\n');
 }
+let stopLocator:(()=>void)|undefined;
+function interactive(s:Snapshot,positions:number[],ticket:string,tabId:number,documentId:string){
+ const hint=$('locHint');
+ hint.hidden=false;
+ const prompt='Hover or focus a row to find it on the form.';
+ hint.textContent=prompt;
+ let serial=0,timer:number|undefined;
+ function point(position:number){
+  const sequence=++serial;
+  const fail=()=>{if(sequence===serial&&position)hint.textContent='Field unavailable. Preview the form again.'};
+  void chrome.scripting.executeScript({target:{tabId,documentIds:[documentId]},func:locate,args:[ticket,sequence,position]})
+   .then(r=>{if(!r[0]?.result)fail()}).catch(fail);
+ }
+ function clear(){
+  clearTimeout(timer);
+  point(0);
+  hint.textContent=prompt;
+ }
+ stopLocator=clear;
+ function button(pos:number,text:string){
+  const b=document.createElement('button');
+  b.type='button';b.className='locate';
+  const tag=document.createElement('strong');
+  tag.textContent='Field '+pos;
+  const content=document.createElement('span');
+  content.textContent=text;
+  b.append(tag,content);
+  function show(){
+   clearTimeout(timer);
+   hint.textContent='Locating field '+pos+'…';
+   point(pos);
+   hint.textContent=prompt;
+  }
+  b.onmouseenter=()=>{clearTimeout(timer);timer=window.setTimeout(show,180)};
+  b.onfocus=show;
+  b.onclick=show;
+  b.onmouseleave=clear;
+  b.onblur=clear;
+  return b;
+ }
+ const why=$('whyList');
+ why.replaceChildren();
+ for(const skip of s.skips||[]){
+  const reason=explain({excluded:1,skips:[skip]}).split(' — ').slice(1).join(' — ');
+  why.append(button(skip.position,reason));
+ }
+ if(s.excluded>(s.skips?.length||0))why.append('Additional fields excluded.');
+ output.textContent=s.fields.length+' answers';
+ s.fields.forEach((field,i)=>output.append(button(positions[i],field.label.trim()+'\n'+field.value)));
+}
+window.addEventListener?.('pagehide',()=>stopLocator?.());
 async function run(mode:'manual'|'watch',selection=-1){
  const current=reset(); pending=undefined; $('approve').hidden=true; $('forms').replaceChildren(); output.textContent=mode==='watch'?'Armed for 30 seconds. Keep this popup open.':'Reading…';
  try {const [tab]=await chrome.tabs.query({active:true,currentWindow:true}); if(tab?.id===undefined) throw Error(); if(unsupported(tab.url)){if(current===generation)output.textContent=restricted;return;} const site=new URL(tab.url||'').origin;
- const [response]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:capture,args:[mode,selection,null,crypto.randomUUID()]}); if(current!==generation)return;
+ const ticket=crypto.randomUUID();
+ const [response]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:capture,args:[mode,selection,null,ticket]}); if(current!==generation)return;
  const s=response?.result as Snapshot|null; origin=site;
  if(!s){output.textContent='No submission observed.';return;}
  if(s.candidates?.length){output.textContent='Choose one form.';s.candidates.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>void run('manual',i);$('forms').append(b);});return;}
- const {files=[],...answers}=s as Snapshot & {files?:PdfChoice[]};
+ const {files=[],positions=[],...answers}=s as Snapshot & {files?:PdfChoice[];positions?:number[]};
  pending=answers;
  const documentId=(response as {documentId?:string}).documentId;
  if(documentId && files.length){
@@ -33,7 +86,9 @@ async function run(mode:'manual'|'watch',selection=-1){
   }
   $('pdfPanel').hidden=false;
  }else $('pdfHelp').hidden=false;
- output.textContent=format(s); $('approve').hidden=!s.fields.length;
+ output.textContent=format(s);
+ if(documentId&&positions.length===s.fields.length)interactive(s,positions,ticket,tab.id,documentId);
+ $('approve').hidden=!s.fields.length;
  }catch{if(current===generation)output.textContent='Cannot access this page.';}
 }
 let nonce:string|undefined;
@@ -46,6 +101,8 @@ export function selectedPdf(){
  if(file && source)return {file,target:{tabId:source.tabId,documentIds:[source.documentId]}};
 }
 function reset(){
+ stopLocator?.();stopLocator=undefined;
+ $('locHint').hidden=true;
  $('why').hidden=true;
  ($('why') as HTMLDetailsElement).open=false;
  $('whyList').textContent='';

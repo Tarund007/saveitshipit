@@ -5,20 +5,30 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         const item = el.closest('[role="listitem"]');
         return item?.querySelector('[role="heading"]')?.textContent?.trim() || '';
     }
+    const positions = [];
+    const nodes = new Map();
     function read(root) {
         const fields = [];
         let excluded = 0, position = 0;
         const skips = [];
+        let current;
+        function remember() {
+            if (mode === 'manual' && ticket) nodes.set(position, new WeakRef(current));
+        }
         function skip(reason) {
             excluded++;
-            if (skips.length < 100) skips.push({
-                position,
-                reason
-            });
+            if (skips.length < 100) {
+                remember();
+                skips.push({
+                    position,
+                    reason
+                });
+            }
         }
         const controls = root.querySelectorAll('input,textarea,select');
         for (const el of controls){
             position++;
+            current = el;
             if (fields.length >= 100) break;
             if (el.matches(':disabled') || !el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') continue;
             if (el instanceof HTMLInputElement && ![
@@ -64,6 +74,8 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 skip('pattern');
                 continue;
             }
+            remember();
+            positions.push(position);
             fields.push({
                 label: label.slice(0, 200),
                 value: value.slice(0, 4000)
@@ -71,7 +83,9 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         }
         for (const el of root.querySelectorAll('[role="radio"][aria-checked="true"],[role="checkbox"][aria-checked="true"],[role="listbox"] [role="option"][aria-selected="true"]')){
             position++;
+            current = el;
             const control = el.closest('[role="listbox"]') || el;
+            current = control;
             if (el.matches('input,option') || el.closest('[aria-hidden="true"],[aria-disabled="true"]')) continue;
             if (fields.length >= 100 || !control.getClientRects().length || getComputedStyle(control).visibility !== 'visible' || el.getAttribute('aria-disabled') === 'true') continue;
             const group = el.closest('[role="radiogroup"],[role="group"],[role="listitem"]');
@@ -86,6 +100,8 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 skip(!label ? 'unlabeled' : !value ? 'empty' : 'private');
                 continue;
             }
+            remember();
+            positions.push(position);
             fields.push({
                 label: label.slice(0, 200),
                 value: value.slice(0, 4000)
@@ -125,9 +141,17 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 });
             }
         }
+        const world = globalThis;
+        world.__sisPreview?.clear?.();
+        world.__sisPreview = {
+            ticket,
+            nodes,
+            sequence: 0
+        };
         return {
             ...snapshot,
-            files
+            files,
+            positions
         };
     }
     if (ticket) {
