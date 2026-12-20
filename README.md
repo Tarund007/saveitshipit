@@ -1,4 +1,4 @@
-# saveitshipit 0.4.1 · Chrome prototype
+# saveitshipit 0.4.2 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -17,3 +17,6 @@ Node 22, npm install --ignore-scripts, npm run build, npm test. vault.js and vau
 Open dashboard launches a separate tab. Unlock it separately. Question text, origin, answers, local date and status are searchable in memory. The vault format is unchanged. The unlocked view decrypts all copies to build the search index. Lock clears that index and the search field. Saving or deleting in one window locks other open vault views. Only the appearance preference is kept in localStorage.
 
 Click a site name to expand an entry. Export JSON downloads plaintext. Print / Save PDF opens the browser print dialog for that entry only. Select Save as PDF and disable browser headers and footers if desired. Keep exports private. They are outside the encrypted vault and remain after deleting a saved copy.
+
+## 0.4.2
+Search, export and deletion live in Open dashboard. The popup focuses on preview, watch and encrypted save. Watching injects a one-shot listener only on the current page. It sends an attempt to the worker with a single-use ticket. The worker checks the extension, top frame, tab, origin and ticket. A received attempt can survive same-origin navigation. Fast redirects may still race delivery. Changing origin discards the attempt. No redirect proves delivery.

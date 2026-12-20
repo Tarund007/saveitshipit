@@ -11,5 +11,47 @@ input,.primary{width:100%}input,label,.line,article{margin:0 0 12px}label{margin
 .danger{color:var(--danger)}pre,dd{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:0}pre:not(:empty){padding:12px;background:var(--bg);margin:12px 0;border-radius:10px;max-height:220px;overflow:auto}p:empty{display:none}
 article{background:var(--bg);margin-top:10px;overflow-wrap:anywhere}article>button:first-child{display:block;width:100%;text-align:left;background:none;border:0;color:var(--accent);padding:0;font-size:16px}dt{font-size:12px;color:var(--muted);margin-top:12px}dd{font-weight:550}article button{margin:4px 5px 0 0}
 .dashboard{width:100%}.dashboard main{max-width:840px;margin:32px auto}.dashboard section{padding:clamp(16px,4vw,36px)}.dashboard h1{font-size:28px}.dashboard #locked{max-width:400px}.dashboard #capturePanel,.dashboard #save{display:none}
-@media print{body.dashboard{background:white;color:black}header,footer,#capturePanel,#vault>:not(#unlocked),#unlocked>:not(#records),article:not(.printing),article button{display:none!important}
+@media print{body.dashboard{background:white;color:black}header,footer,#capturePanel,#vault>:not(#unlocked),#unlocked>:not(.library),article:not(.printing),article button{display:none!important}
 .dashboard main,.dashboard section,article.printing{padding:0;margin:0;border:0;background:white;color:black}article.printing>button:first-child{display:block!important;color:black}dt,small{color:#333}dd{break-inside:avoid}}
+[hidden]{display:none!important}
+summary{cursor:pointer;font-size:13px;color:var(--muted);font-weight:600}
+details{margin:10px 0}
+#management{border-top:1px solid var(--edge);padding-top:14px;margin:20px 0 0}
+#filter{width:100%}
+#records article>button:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#records article>button:first-child:after{content:'+';font-size:19px;line-height:1}
+#records article>button[aria-expanded=true]:first-child:after{content:'−'}
+article[hidden]{display:none}
+article dl{border-top:1px solid var(--edge);padding-top:4px}
+article[data-kind=attempted]{border-left:3px solid var(--accent)}
+body:not(.dashboard) .library,body:not(.dashboard) #management{display:none}
+body:not(.dashboard) section{padding:14px;margin-bottom:8px}
+body:not(.dashboard) #watch,body:not(.dashboard) #review{flex:1}
+body:not(.dashboard) #vault .line:last-child{margin:0}
+#notice{font-size:13px}
+@media screen{
+.dashboard main{max-width:1180px;margin:clamp(12px,4vw,56px) auto}
+.dashboard #vault:has(#unlocked[hidden]){max-width:490px;margin:auto}
+.dashboard #vault{position:relative}
+.dashboard #vault:has(#unlocked:not([hidden]))>.line{padding-right:86px}
+.dashboard #unlocked>.line{position:absolute;right:4%;top:32px}
+.dashboard .library{display:grid;grid-template-columns:minmax(220px,28%) minmax(0,1fr);gap:32px;border-top:1px solid var(--edge);padding-top:24px;margin-top:22px}
+.dashboard aside label:first-child,.dashboard article:first-child{margin-top:0}
+.dashboard aside{border-right:1px solid var(--edge);padding-right:24px}
+.dashboard article{padding:16px 20px}
+.dashboard article dl{display:grid;grid-template-columns:32% minmax(0,1fr);gap:14px;padding-top:18px}
+.dashboard dt{margin:0;font-size:14px}
+.dashboard #empty{text-align:center;padding:42px 12px}
+}
+@media screen and (max-width:680px){
+.dashboard .library,.dashboard article dl{display:block}
+.dashboard dt,.dashboard #records{margin-top:16px}
+.dashboard aside{border:0;padding:0}
+.dashboard #unlocked>.line{position:static}
+.dashboard #vault:has(#unlocked:not([hidden]))>.line{padding:0}
+}
+@media print{
+#unlocked>.library{display:block!important}
+aside,#empty,#records article>button:first-child:after{display:none!important}
+#records article.printing>button:first-child{display:block!important}
+}

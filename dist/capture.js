@@ -1,4 +1,4 @@
-export function capture(mode = 'manual', selection = -1, exactRoot) {
+export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site) {
     const blocked = /password|passcode|secret|token|otp|\bpin\b|cvv|cvc|card|credit|debit|bank|account|routing|iban|aadhaar|aadhar|ssn|social.security|passport|tax.id|\bpan\b|security.code|medical|health|one.time|credential|authentication|salary|income/i;
     function read(root) {
         const fields = [];
@@ -84,6 +84,32 @@ export function capture(mode = 'manual', selection = -1, exactRoot) {
             candidates: roots.map((r, i)=>`Form ${i + 1}: ${(r.getAttribute('aria-label') || r.querySelector('h1,h2,legend')?.textContent || '').slice(0, 100)}`)
         };
         return read(roots[selection >= 0 ? selection : 0] || document);
+    }
+    if (ticket) {
+        if (location.origin !== site) return false;
+        const runtime = globalThis.chrome.runtime;
+        const stop = ()=>{
+            clearTimeout(timer);
+            document.removeEventListener('submit', submit, true);
+            window.removeEventListener('pagehide', stop);
+        };
+        const submit = (event)=>{
+            if (!event.isTrusted || !(event.target instanceof HTMLFormElement)) return;
+            stop();
+            const snapshot = read(event.target);
+            snapshot.status = 'attempted';
+            void runtime.sendMessage({
+                type: 'attempt',
+                nonce: ticket,
+                snapshot
+            }).catch(()=>{});
+        };
+        const timer = setTimeout(stop, 30000);
+        window.addEventListener('pagehide', stop, {
+            once: true
+        });
+        document.addEventListener('submit', submit, true);
+        return true;
     }
     return new Promise((resolve)=>{
         const finish = (result)=>{

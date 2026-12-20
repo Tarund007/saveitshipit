@@ -1,5 +1,5 @@
 // Self-contained injection; no network, storage, or page-world hooks.
-export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exactRoot?: HTMLFormElement) {
+export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exactRoot?: HTMLFormElement, ticket?:string, site?:string) {
  type Field={label:string;value:string};
  type Snapshot={fields:Field[];status:'preview'|'attempted';excluded:number; candidates?:string[]};
  const blocked=/password|passcode|secret|token|otp|\bpin\b|cvv|cvc|card|credit|debit|bank|account|routing|iban|aadhaar|aadhar|ssn|social.security|passport|tax.id|\bpan\b|security.code|medical|health|one.time|credential|authentication|salary|income/i;
@@ -38,6 +38,27 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   if(exactRoot) return read(exactRoot);
   if(roots.length>1 && (selection<0 || selection>=roots.length)) return {fields:[],status:'preview',excluded:0,candidates:roots.map((r,i)=>`Form ${i+1}: ${(r.getAttribute('aria-label')||r.querySelector('h1,h2,legend')?.textContent||'').slice(0,100)}`)};
   return read(roots[selection>=0?selection:0]||document);
+ }
+ // Return immediately so the worker may suspend. The submit event wakes it.
+ if(ticket){
+  if(location.origin!==site)return false;
+  const runtime=(globalThis as any).chrome.runtime;
+  const stop=()=>{
+   clearTimeout(timer);
+   document.removeEventListener('submit',submit,true);
+   window.removeEventListener('pagehide',stop);
+  };
+  const submit=(event:Event)=>{
+   if(!event.isTrusted || !(event.target instanceof HTMLFormElement))return;
+   stop();
+   const snapshot=read(event.target);
+   snapshot.status='attempted';
+   void runtime.sendMessage({type:'attempt',nonce:ticket,snapshot}).catch(()=>{});
+  };
+  const timer=setTimeout(stop,30000);
+  window.addEventListener('pagehide',stop,{once:true});
+  document.addEventListener('submit',submit,true);
+  return true;
  }
  // A bounded, explicitly armed observer. Native submit is only an attempt.
  return new Promise<Snapshot|null>(resolve=>{

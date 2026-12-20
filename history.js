@@ -5,7 +5,7 @@ export function describe(copy){
  const time=Number.isFinite(+date)?date.toLocaleString():'Date unknown';
  const fields=snapshot.fields.map(({label,value})=>[label.trim().replace(/:$/,''),value]);
  const index=[origin,time,status,...fields.flat()].join(' ').toLowerCase();
- return {origin,time,status,fields,index};
+ return {origin,time,status,fields,index,kind:snapshot.status};
 }
 export function matches(item,query){
  return query.trim().toLowerCase().split(/\s+/).every(word=>item.index.includes(word));

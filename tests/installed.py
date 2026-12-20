@@ -27,6 +27,8 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         reply = ui.evaluate("chrome.runtime.sendMessage({type:'read',tabId:1})")
         assert reply["ok"] is False
         print("PASS worker, popup markup, empty session, alarm and rejected tab request")
+        ui.goto(worker.url.split("/dist/")[0] + "/popup.html#dashboard")
+        ui.reload()
         ui.set_default_timeout(8000)
         password = "demo-only-passphrase"
         ui.fill("#pass", password)
@@ -57,6 +59,7 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.fill("#pass",password)
         ui.click("#unlock")
         ui.once("dialog",lambda dialog: dialog.accept())
+        ui.click("#management summary")
         ui.click("#erase")
         ui.get_by_text("All saved copies deleted.").wait_for()
         assert ui.evaluate("async () => (await import('./vault.js')).store('getAllKeys')")==["header"]

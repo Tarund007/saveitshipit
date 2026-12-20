@@ -53,18 +53,23 @@ function clearList(){
  entries=[];
  root.replaceChildren();
  search.value='';
+ el('filter').value='all';
+ el('management').open=false;
  el('count').textContent='';
 }
 function filter(){
  let shown=0;
  for(const {item,row} of entries){
-  row.hidden=!matches(item,search.value);
+  row.hidden=!matches(item,search.value) || (el('filter').value!=='all' && item.kind!==el('filter').value);
   if(!row.hidden)shown++;
  }
  el('count').textContent=entries.length?shown+' of '+entries.length+(entries.length===1?' copy':' copies'):'No saved copies yet.';
- el('erase').hidden=!entries.length;
+ el('management').hidden=!entries.length;
+ el('empty').hidden=shown>0;
+ el('empty').textContent=entries.length?'No matches. Try another search or type.':'Your encrypted copies will appear here.';
 }
 search.oninput=filter;
+el('filter').onchange=filter;
 function node(tag,text){
  const element=document.createElement(tag);
  element.textContent=text;
@@ -73,6 +78,8 @@ function node(tag,text){
 function render(id,copy,item){
  const row=document.createElement('article');
  const view=node('button',item.origin);
+ view.title='Show or hide answers';
+ row.dataset.kind=item.kind;
  const body=document.createElement('div');
  body.hidden=true;
  view.setAttribute('aria-expanded','false');
@@ -115,6 +122,7 @@ function render(id,copy,item){
  entries.push({row,item});
 }
 async function list(active){
+ if(!dashboard)return;
  clearList();
  const ids=await store('getAllKeys');
  const copies=[];
@@ -178,7 +186,7 @@ el('save').onclick=task(async active=>{
   channel.postMessage('changed');
   if(!active())return;
   if(reviewed()?.snapshot===copy.snapshot)discardPreview();
-  note('Encrypted copy saved on this device.');
+  note('Saved. Open dashboard to view your copy.');
   await list(active);
 });
 el('erase').onclick=task(async active=>{

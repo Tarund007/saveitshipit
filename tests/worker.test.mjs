@@ -9,9 +9,18 @@ test('worker cleanup, restart and sender checks (mock APIs)',async()=>{
  updated(2,{status:'loading'});assert.equal((await send({type:'read',tabId:2})).record,null);
  data['tab:2']={expires:Date.now()+60000,origin:'https://example.test'};removed(2);await send({type:'read',tabId:2});assert.equal(data['tab:2'],undefined);
  const snapshot={fields:[{label:'Role',value:'Demo'}],status:'attempted',excluded:0};
- chrome.scripting={executeScript:async()=>[{result:snapshot}]};
+ chrome.scripting={executeScript:async()=>[{result:true}]};
+ const sender={id:'id',frameId:0,tab:{id:2},origin:'https://example.test',url:'https://example.test/form'};
+ const attempt=()=>({type:'attempt',snapshot,nonce:data['tab:2'].nonce});
  const call=(type,nonce)=>send({tabId:2,type,nonce});
  assert.ok((await call('arm')).ok);
+ const msg=attempt();
+ for(const invalid of [{frameId:1},{tab:{id:3}},{origin:'https://other.test'}])
+  assert.equal((await send(msg,{...sender,...invalid})).ok,false);
+ assert.equal((await send({...msg,nonce:'wrong'},sender)).ok,false);
+ assert.ok((await send(msg,sender)).ok);
+ assert.equal((await send(msg,sender)).ok,false);
+ updated(2,{status:'loading'},{url:'https://example.test/done'});
  const rec=(await call('read')).record;
  assert.ok(rec.nonce && rec.snapshot);
  assert.equal((await call('arm')).code,'pending');
@@ -26,10 +35,13 @@ test('worker cleanup, restart and sender checks (mock APIs)',async()=>{
  assert.ok((await call('approve',rec.nonce)).duplicate);
  assert.ok((await call('arm')).ok);
  assert.equal((await call('approve',rec.nonce)).ok,false);
+ assert.ok((await send(attempt(),sender)).ok);
+ updated(2,{url:'https://other.test/'});
+ assert.equal((await call('read')).record,null);
  await call('clear');
  assert.equal((await call('read')).record,null);
  let count=0;
- chrome.scripting.executeScript=()=>{count++;return new Promise(()=>{})};
+ chrome.scripting.executeScript=()=>{count++;return Promise.resolve([{result:true}])};
  assert.ok((await call('arm')).ok);
  assert.ok((await call('arm')).watching);
  assert.equal(count,1);

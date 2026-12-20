@@ -8,9 +8,9 @@
 <section id="capturePanel">
 <div class="line"><h2>Capture</h2><a href="popup.html#dashboard" target="_blank" rel="noopener">Open dashboard ↗</a></div>
 <div class="line"><button id="capture" class="primary">Preview form</button><button id="clear">Clear</button></div>
-<label>Capture mode <select id="mode"><option value="ask">Ask before saving</option><option value="manual">Manual preview</option></select></label>
-<div class="line"><button id="watch">Watch next submit · 30s</button><button id="review">Review</button></div>
-<small>Review within 2 minutes. Navigation may discard an attempt. Clear stops pending saves.</small>
+<details><summary>Capture settings</summary><label>Capture mode <select id="mode"><option value="ask">Ask before saving</option><option value="manual">Manual preview</option></select></label></details>
+<div class="line"><button id="watch">Watch for 30s</button><button id="review">Review</button></div>
+<small>Review within 2 minutes. Clear discards the temporary response.</small>
 <div id="forms"></div><pre id="result" aria-live="polite"></pre>
 <button id="attest" hidden>I saw the site confirm delivery</button><button id="approve" hidden>Accept temporarily</button><p id="status" role="status"></p>
 </section>
@@ -24,10 +24,14 @@
 <p role="status" id="notice"></p>
 <div id="unlocked" hidden>
 <div class="line"><button id="save" class="primary">Save encrypted copy</button><button id="lock">Lock</button></div>
+<div class="library"><aside>
 <label for="search">Saved copies</label>
 <input type="search" id="search" placeholder="Search website, question or answer" autocomplete="off" spellcheck="false">
-<small id="count" aria-live="polite"></small><div id="records"></div>
-<button id="erase" class="danger">Delete all copies</button>
+<small id="count" aria-live="polite"></small>
+<label for="filter">Type</label><select id="filter"><option value="all">All copies</option><option value="preview">Previews</option><option value="attempted">Submission attempts</option></select>
+</aside><div><div id="records"></div><p id="empty" hidden></p></div></div>
+<details id="management"><summary>Manage vault</summary><p>This removes every saved copy, including hidden search results.</p>
+<button id="erase" class="danger">Delete all copies</button></details>
 </div></section>
 <footer>Test data only · Removing the extension can erase your vault.</footer>
 </main><script type="module" src="vault-ui.js"></script></body></html>

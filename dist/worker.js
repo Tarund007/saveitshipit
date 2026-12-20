@@ -17,6 +17,39 @@ async function get(key) {
 }
 async function handle(m, s) {
     if (!m || s.id !== chrome.runtime.id) throw Error('Unauthorized');
+    if (m.type === 'attempt') {
+        if (s.frameId !== 0 || !Number.isInteger(s.tab?.id) || !s.origin || new URL(s.url).origin !== s.origin) throw Error('Invalid source');
+        const key = 'tab:' + s.tab.id;
+        const v = await get(key);
+        if (!v?.armed || v.origin !== s.origin || v.nonce !== m.nonce || typeof m.nonce !== 'string') throw Error('Expired watch');
+        const tab = await chrome.tabs.get(s.tab.id);
+        if (!tab.url || new URL(tab.url).origin !== v.origin || !valid(m.snapshot)) {
+            await chrome.storage.session.remove(key);
+            return {
+                ok: false
+            };
+        }
+        const snapshot = {
+            status: 'attempted',
+            excluded: m.snapshot.excluded,
+            fields: m.snapshot.fields.map(({ label, value })=>({
+                    label,
+                    value
+                }))
+        };
+        await chrome.storage.session.set({
+            [key]: {
+                nonce: v.nonce,
+                origin: v.origin,
+                snapshot,
+                accepted: false,
+                expires: Date.now() + TTL
+            }
+        });
+        return {
+            ok: true
+        };
+    }
     const ui = s.url === chrome.runtime.getURL('popup.html') && !s.tab;
     if (!ui) throw Error('Unauthorized sender');
     if (!Number.isInteger(m.tabId) || m.tabId < 0) throw Error('Invalid tab');
@@ -80,39 +113,28 @@ async function handle(m, s) {
             expires: Date.now() + 31000
         }
     });
-    void chrome.scripting.executeScript({
-        target: {
-            tabId: m.tabId
-        },
-        func: capture,
-        args: [
-            'watch'
-        ]
-    }).then((results)=>serial(async ()=>{
-            const v = await get(key);
-            if (v?.nonce !== nonce) return;
-            const current = await chrome.tabs.get(m.tabId);
-            if (current.url !== tab.url) {
-                await chrome.storage.session.remove(key);
-                return;
-            }
-            const snapshot = results[0]?.result;
-            if (!valid(snapshot)) {
-                await chrome.storage.session.remove(key);
-                return;
-            }
-            await chrome.storage.session.set({
-                [key]: {
-                    nonce,
-                    origin: url.origin,
-                    snapshot,
-                    accepted: false,
-                    expires: Date.now() + TTL
-                }
-            });
-        })).catch(()=>serial(async ()=>{
-            if ((await get(key))?.nonce === nonce) await chrome.storage.session.remove(key);
-        }));
+    try {
+        const [result] = await chrome.scripting.executeScript({
+            target: {
+                tabId: m.tabId
+            },
+            func: capture,
+            args: [
+                'watch',
+                -1,
+                null,
+                nonce,
+                url.origin
+            ]
+        });
+        if (result?.result !== true) throw Error('Injection failed');
+    } catch  {
+        await chrome.storage.session.remove(key);
+        return {
+            ok: false,
+            code: 'restricted'
+        };
+    }
     return {
         ok: true
     };
@@ -127,8 +149,15 @@ chrome.runtime.onMessage.addListener((m, s, reply)=>{
 chrome.tabs.onRemoved.addListener((id)=>{
     void serial(()=>chrome.storage.session.remove('tab:' + id));
 });
-chrome.tabs.onUpdated.addListener((id, change)=>{
-    if (change.url || change.status === 'loading') void serial(()=>chrome.storage.session.remove('tab:' + id));
+chrome.tabs.onUpdated.addListener((id, change, tab)=>{
+    if (!change.url && change.status !== 'loading') return;
+    void serial(async ()=>{
+        const key = 'tab:' + id;
+        const v = await get(key);
+        if (!v) return;
+        const next = change.url || tab?.url;
+        if (!v.snapshot || !next || !/^https?:/i.test(next) || new URL(next).origin !== v.origin) await chrome.storage.session.remove(key);
+    });
 });
 async function sweep() {
     const all = await chrome.storage.session.get(null);

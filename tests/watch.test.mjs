@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {capture} from '../dist/capture.js';
+test('isolated watcher checks origin, ignores synthetic events and sends only once',()=>{
+ const listeners=new Map(),sent=[];
+ const target={addEventListener:(k,f)=>listeners.set(k,f),removeEventListener:k=>listeners.delete(k)};
+ globalThis.window=target;
+ globalThis.document={...target,querySelectorAll:()=>[]};
+ globalThis.location={origin:'https://example.test'};
+ globalThis.HTMLFormElement=class {querySelectorAll(){return []}};
+ globalThis.chrome={runtime:{sendMessage:async msg=>sent.push(msg)}};
+ assert.equal(capture('watch',-1,null,'id','https://other.test'),false);
+ assert.equal(capture('watch',-1,null,'id',location.origin),true);
+ const form=new HTMLFormElement();
+ listeners.get('submit')({isTrusted:false,target:form});
+ assert.equal(sent.length,0);
+ listeners.get('submit')({isTrusted:true,target:form});
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].snapshot.status,'attempted');
+ assert.equal(listeners.size,0);
+});
