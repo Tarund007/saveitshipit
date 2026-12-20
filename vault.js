@@ -36,3 +36,20 @@ export async function store(method,...args) {
     tx.onabort=()=>reject(tx.error);
   });
 }
+
+// Compare the envelope in the same write transaction to avoid recreating deleted records.
+export async function attachOnce(id,previous,next){
+ const db=await connect();
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction('vault','readwrite');
+  const records=tx.objectStore('vault');
+  const req=records.get(id);
+  req.onsuccess=()=>{
+   const current=req.result;
+   if(!current||current.pdf||String(current.iv)!==String(previous.iv))return tx.abort();
+   records.put(next,id);
+  };
+  tx.oncomplete=()=>resolve();
+  tx.onabort=()=>reject(Error('Record changed or unavailable'));
+ });
+}

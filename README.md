@@ -1,4 +1,4 @@
-# saveitshipit 0.4.3 · Chrome prototype
+# saveitshipit 0.4.4 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -25,3 +25,8 @@ Search, export and deletion live in Open dashboard. The popup focuses on preview
 On a disposable Google Form you control, open Capture settings and choose Watch this Google Form. Consent lasts two minutes in the current tab, limited to the same docs.google.com form ID. Only English Next and Submit clicks on supported controls qualify. Clear revokes the session. The temporary listener can remain until timeout, but the worker rejects revoked tickets. No new host permissions, permanent trust or automatic disk writes.
 
 Use Review before saving. A Next click records a partial preview. A Submit click is an attempt, even when validation fails. Repeated sections are identified by question IDs or headings, falling back to labels. Revisiting a section replaces that section and removes subsequent sections to avoid retaining stale branches. Identical sections can collide. Unanswered sections, other languages, grids, uploads, keyboard-only submissions and quick redirects may be missed. The limit is 100 answers. Avoid real or sensitive data. The browser integration still needs live validation.
+
+## 0.4.4 — résumé PDF
+Select the résumé on the application first. Preview form lists accessible PDF filenames from native upload inputs, including hidden controls. Choose one explicitly before Save encrypted copy. The default is answers only. The original input and document must still hold the selected file at save time. A filename displayed by an upload service is insufficient. No remote file retrieval occurs. If the site clears the input, or for a watched response, expand a saved copy in the dashboard and use Attach PDF to select the original file locally.
+
+One PDF up to 10 MiB per copy. Full contents including metadata are retained without redaction. The header and size checks are not malware scanning. The original bytes are encrypted separately with the same vault key and a fresh IV, bound to the record and attachment identifier. One IndexedDB record contains both ciphertexts. File size is observable. Delete copy removes both. JSON and print exports omit the original file. Download original PDF writes an unencrypted file outside the vault.

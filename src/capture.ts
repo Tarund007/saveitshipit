@@ -44,7 +44,22 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
  if(mode==='manual') {
   if(exactRoot) return read(exactRoot);
   if(roots.length>1 && (selection<0 || selection>=roots.length)) return {fields:[],status:'preview',excluded:0,candidates:roots.map((r,i)=>`Form ${i+1}: ${(r.getAttribute('aria-label')||r.querySelector('h1,h2,legend')?.textContent||'').slice(0,100)}`)};
-  return read(roots[selection>=0?selection:0]||document);
+  const root=roots[selection>=0?selection:0]||document;
+  const snapshot=read(root);
+  if(!ticket)return snapshot;
+  // Only this isolated extension world sees the weak references. No bytes are read here.
+  const files:{id:string,name:string,size:number}[]=[];
+  const ids:WeakMap<File,string>=(globalThis as any).__sisPdfIds??=new WeakMap();
+  for(const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')){
+   if(input.disabled || input.webkitdirectory)continue;
+   for(const file of Array.from(input.files??[])){
+    if(!/\.pdf$/i.test(file.name)||files.length>=12)continue;
+    const id=ids.get(file)??crypto.randomUUID();
+    ids.set(file,id);
+    files.push({id,name:file.name,size:file.size});
+   }
+  }
+  return {...snapshot,files};
  }
  // Return immediately so the worker may suspend. The submit event wakes it.
  if(ticket){

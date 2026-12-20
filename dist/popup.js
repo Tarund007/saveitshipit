@@ -37,7 +37,9 @@ async function run(mode, selection = -1) {
             func: capture,
             args: [
                 mode,
-                selection
+                selection,
+                null,
+                crypto.randomUUID()
             ]
         });
         if (current !== generation) return;
@@ -57,7 +59,23 @@ async function run(mode, selection = -1) {
             });
             return;
         }
-        pending = s;
+        const { files = [], ...answers } = s;
+        pending = answers;
+        const documentId = response.documentId;
+        if (documentId && files.length) {
+            pdfSource = {
+                tabId: tab.id,
+                documentId,
+                files
+            };
+            const select = $('pdfChoice');
+            for (const file of files){
+                const option = new Option(file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB', file.id);
+                option.disabled = file.size > 10485760 || !file.size;
+                select.add(option);
+            }
+            $('pdfPanel').hidden = false;
+        } else $('pdfHelp').hidden = false;
         output.textContent = format(s);
         $('approve').hidden = !s.fields.length;
     } catch  {
@@ -66,7 +84,24 @@ async function run(mode, selection = -1) {
 }
 let nonce;
 let expiry;
+let pdfSource;
+export function selectedPdf() {
+    const source = pdfSource;
+    const file = source?.files.find((f)=>f.id === $('pdfChoice').value);
+    if (file && source) return {
+        file,
+        target: {
+            tabId: source.tabId,
+            documentIds: [
+                source.documentId
+            ]
+        }
+    };
+}
 function reset() {
+    pdfSource = undefined;
+    $('pdfChoice').length = 1;
+    $('pdfPanel').hidden = $('pdfHelp').hidden = true;
     attested = false;
     expiresAt = Infinity;
     clearTimeout(expiry);

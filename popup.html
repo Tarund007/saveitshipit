@@ -14,6 +14,10 @@
 <div class="line"><button id="watch">Watch for 30s</button><button id="review">Review</button></div>
 <small>Review within 2 minutes. Clear discards the temporary response.</small>
 <div id="forms"></div><pre id="result" aria-live="polite"></pre>
+<div id="pdfPanel" hidden><label for="pdfChoice">Include one PDF with this copy</label>
+<select id="pdfChoice" style="width:100%"><option value="">Answers only</option></select>
+<small>PDFs up to 10 MiB. File contents are saved as supplied, without redaction.</small></div>
+<small id="pdfHelp" hidden>No accessible PDF? Save the answers, then use Attach PDF on the dashboard.</small>
 <button id="attest" hidden>I saw the site confirm delivery</button><button id="approve" hidden>Accept temporarily</button><p id="status" role="status"></p>
 </section>
 <section id="vault">

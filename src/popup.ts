@@ -12,16 +12,39 @@ function format(s:Snapshot){
 async function run(mode:'manual'|'watch',selection=-1){
  const current=reset(); pending=undefined; $('approve').hidden=true; $('forms').replaceChildren(); output.textContent=mode==='watch'?'Armed for 30 seconds. Keep this popup open.':'Reading…';
  try {const [tab]=await chrome.tabs.query({active:true,currentWindow:true}); if(tab?.id===undefined) throw Error(); if(unsupported(tab.url)){if(current===generation)output.textContent=restricted;return;} const site=new URL(tab.url||'').origin;
- const [response]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:capture,args:[mode,selection]}); if(current!==generation)return;
+ const [response]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:capture,args:[mode,selection,null,crypto.randomUUID()]}); if(current!==generation)return;
  const s=response?.result as Snapshot|null; origin=site;
  if(!s){output.textContent='No submission observed.';return;}
  if(s.candidates?.length){output.textContent='Choose one form.';s.candidates.forEach((label,i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>void run('manual',i);$('forms').append(b);});return;}
- pending=s; output.textContent=format(s); $('approve').hidden=!s.fields.length;
+ const {files=[],...answers}=s as Snapshot & {files?:PdfChoice[]};
+ pending=answers;
+ const documentId=(response as {documentId?:string}).documentId;
+ if(documentId && files.length){
+  pdfSource={tabId:tab.id,documentId,files};
+  const select=$('pdfChoice') as HTMLSelectElement;
+  for(const file of files){
+   const option=new Option(file.name+' · '+Math.ceil(file.size/1024)+' KB',file.id);
+   option.disabled=file.size>10485760 || !file.size;
+   select.add(option);
+  }
+  $('pdfPanel').hidden=false;
+ }else $('pdfHelp').hidden=false;
+ output.textContent=format(s); $('approve').hidden=!s.fields.length;
  }catch{if(current===generation)output.textContent='Cannot access this page.';}
 }
 let nonce:string|undefined;
 let expiry:number|undefined;
+type PdfChoice={id:string,name:string,size:number};
+let pdfSource:{tabId:number,documentId:string,files:PdfChoice[]}|undefined;
+export function selectedPdf(){
+ const source=pdfSource;
+ const file=source?.files.find(f=>f.id===($('pdfChoice') as HTMLSelectElement).value);
+ if(file && source)return {file,target:{tabId:source.tabId,documentIds:[source.documentId]}};
+}
 function reset(){
+ pdfSource=undefined;
+ ($('pdfChoice') as HTMLSelectElement).length=1;
+ $('pdfPanel').hidden=$('pdfHelp').hidden=true;
  attested=false; expiresAt=Infinity;
  clearTimeout(expiry);
  pending=undefined;

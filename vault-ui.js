@@ -1,6 +1,8 @@
+import {readSelected,encryptPdf,decryptPdf,safeName} from './pdf.js';
+import {attachOnce} from './vault.js';
 import {describe,matches} from './history.js';
 import {random,derive,seal,open,store} from './vault.js';
-import {reviewed,discardPreview} from './dist/popup.js';
+import {reviewed,discardPreview,selectedPdf} from './dist/popup.js';
 const el=id=>document.getElementById(id);
 const note=text=>el('notice').textContent=text;
 let key, epoch=0, timer, busy=false;
@@ -75,6 +77,58 @@ function node(tag,text){
  element.textContent=text;
  return element;
 }
+function attachmentPanel(id,copy,body){
+ const meta=copy.attachment;
+ if(meta){
+  const download=node('button','Download original PDF');
+  body.append(node('p',meta.name+' · '+Math.ceil(meta.size/1024)+' KB'),download);
+  download.onclick=task(async active=>{
+   if(!key||!confirm('Download an unencrypted PDF? Only open files you trust.'))return;
+   const box=await store('get',id);
+   if(!active())return;
+   const bytes=await decryptPdf(key,id,meta,box.pdf);
+   if(!active())return;
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+   a.download=safeName(meta.name);
+   a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  });
+  return;
+ }
+ const pick=document.createElement('input');
+ pick.type='file';pick.accept='.pdf,application/pdf';pick.hidden=true;
+ const add=node('button','Attach PDF');
+ add.onclick=()=>pick.click();
+ pick.onchange=task(async active=>{
+  const file=pick.files[0];
+  pick.value='';
+  if(!file||!key)return;
+  if(!/[.]pdf$/i.test(file.name)||file.size>10485760||!file.size)return note('Choose a PDF up to 10 MiB.');
+  if(!confirm('Attach '+safeName(file.name)+' to this saved copy? The full document will be encrypted without redaction.'))return;
+  try{
+   const previous=await store('get',id);
+   if(!active())return;
+   const saved=await open(key,id,previous);
+   if(!active()||saved.attachment)return;
+   const raw=await file.arrayBuffer();
+   if(!active())return;
+   const {meta,pdf}=await encryptPdf(key,id,file,raw);
+   if(!active())return;
+   const envelope=await seal(key,id,{...saved,attachment:meta});
+   if(!active())return;
+   await attachOnce(id,previous,{...envelope,pdf});
+   channel.postMessage('changed');
+   if(!active())return;
+   copy.attachment=meta;
+   add.remove();pick.remove();
+   attachmentPanel(id,copy,body);
+   note('PDF encrypted and attached.');
+  }catch{if(active())note('PDF not attached. Check file type, storage and whether this copy still exists.')}
+ });
+ body.append(add,pick);
+}
+
 function render(id,copy,item){
  const row=document.createElement('article');
  const view=node('button',item.origin);
@@ -91,11 +145,12 @@ function render(id,copy,item){
   for(const [question,answer] of item.fields)dl.append(node('dt',question),node('dd',answer));
   body.append(dl);
   if(dashboard){
+   attachmentPanel(id,copy,body);
    const json=node('button','Export JSON'),pdf=node('button','Print / Save PDF');
    json.onclick=()=>{
     if(!key||!confirm('Download an unencrypted file containing these answers?'))return;
     const link=document.createElement('a');
-    link.href=URL.createObjectURL(new Blob([JSON.stringify(copy,null,2)],{type:'application/json'}));
+    link.href=URL.createObjectURL(new Blob([JSON.stringify({...copy,attachment:undefined},null,2)],{type:'application/json'}));
     link.download='saveitshipit-'+id+'.json';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),10000);
@@ -180,13 +235,31 @@ el('save').onclick=task(async active=>{
   const copy=reviewed();
   if(!key||!copy)return note('Preview a form or review an attempt first.');
   const id=crypto.randomUUID();
-  const box=await seal(key,id,{...copy,savedAt:new Date().toISOString()});
+  const choice=selectedPdf();
+  let attachment;
+  if(choice){
+   try{
+    note('Reading selected PDF…');
+    const [r]=await chrome.scripting.executeScript({target:choice.target,func:readSelected,args:[choice.file.id]});
+    if(!active())return;
+    if(!r?.result)throw Error();
+    const data=Uint8Array.from(atob(r.result),ch=>ch.charCodeAt(0));
+    attachment=await encryptPdf(key,id,choice.file,data);
+    if(!active())return;
+   }catch{
+    if(active())note('Nothing saved. Preview again or save answers only and use Attach PDF on the dashboard.');
+    return;
+   }
+  }
+  const box=await seal(key,id,{...copy,savedAt:new Date().toISOString(),attachment:attachment?.meta});
+  if(attachment)box.pdf=attachment.pdf;
+  if(selectedPdf()?.file.id!==choice?.file.id)return note('PDF selection changed. Please save again.');
   if(!active()||reviewed()?.snapshot!==copy.snapshot)return;
   await store('add',box,id);
   channel.postMessage('changed');
   if(!active())return;
   if(reviewed()?.snapshot===copy.snapshot)discardPreview();
-  note('Saved. Open dashboard to view your copy.');
+  note(attachment?'Answers and PDF encrypted. Open dashboard to download.':'Saved. Open dashboard to view your copy.');
   await list(active);
 });
 el('erase').onclick=task(async active=>{

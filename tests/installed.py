@@ -54,10 +54,20 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         ui.fill("#search","Example value")
         ui.get_by_role("button",name="https://example.test").click()
         ui.locator("#records dd").filter(has_text="Example value").wait_for()
+        sample=b"%PDF-1.7\nSynthetic attachment\n%%EOF"
+        ui.once("dialog",lambda dialog: dialog.accept())
+        ui.locator('#records input[type=file]').set_input_files(
+            {"name":"demo.pdf","mimeType":"application/pdf","buffer":sample})
+        ui.get_by_text("PDF encrypted and attached.").wait_for()
         ui.click("#lock")
         assert ui.locator("#records").text_content()=="" and ui.input_value("#search")==""
         ui.fill("#pass",password)
         ui.click("#unlock")
+        ui.once("dialog",lambda dialog: dialog.accept())
+        ui.get_by_role("button",name="https://example.test").click()
+        with ui.expect_download() as pending:
+            ui.get_by_role("button",name="Download original PDF").click()
+        assert pending.value.path().read_bytes()==sample
         ui.once("dialog",lambda dialog: dialog.accept())
         ui.click("#management summary")
         ui.click("#erase")
