@@ -1,28 +1,30 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-cd /d "%~dp0" || goto fail
-if not exist ".git" goto fail
-where git.exe >nul 2>&1 || goto fail
-git symbolic-ref --quiet --short HEAD | findstr /x /l "main" >nul || goto fail
-git remote get-url origin | findstr /i /x /l "https://github.com/Tarund007/saveitshipit.git" >nul || goto fail
-git diff --quiet HEAD -- || goto dirty
-git diff --cached --quiet HEAD -- || goto dirty
-git status --porcelain --untracked-files=normal >nul || goto fail
-for /f "delims=" %%G in ('git status --porcelain --untracked-files^=normal') do goto dirty
-echo Checking private repository...
+cd /d "%~dp0" || exit /b 1
+if not exist ".git" (
+ echo Open this updater inside the Git clone.
+ pause
+ exit /b 1
+)
 (
-git fetch --no-tags origin refs/heads/main || goto fail
-git merge-base --is-ancestor HEAD FETCH_HEAD || goto fail
-git merge --ff-only FETCH_HEAD || goto fail
-echo Update complete. Reload saveitshipit at chrome://extensions/
+powershell.exe -NoProfile -Command ^
+ "$ErrorActionPreference='Stop';" ^
+ "function RunGit { $step=$args[0]; $result = & git.exe @args; if ($LASTEXITCODE -ne 0) { throw ('Git failed at '+$step+'. See the message above.') }; return $result };" ^
+ "try {" ^
+ "if ((RunGit branch --show-current) -cne 'main') { throw 'Switch to the main branch first.' };" ^
+ "$url=(RunGit remote get-url origin).TrimEnd('/');" ^
+ "if ($url -notin @('https://github.com/Tarund007/saveitshipit.git','https://github.com/Tarund007/saveitshipit','git@github.com:Tarund007/saveitshipit.git')) { throw 'Unexpected origin. Check git remote -v.' };" ^
+ "$changes=RunGit status --porcelain; if ($changes) { $changes; throw 'Local changes found. Review git status before updating.' };" ^
+ "RunGit fetch --no-tags origin refs/heads/main;" ^
+ "RunGit merge-base --is-ancestor HEAD FETCH_HEAD;" ^
+ "RunGit merge --ff-only FETCH_HEAD;" ^
+ "$v=(Get-Content -Raw manifest.json | ConvertFrom-Json).version; Write-Host ('On disk: '+$v+'   Folder: '+$PWD.Path); Write-Host 'Reload saveitshipit at chrome://extensions/'; exit 0" ^
+ "} catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 (
+ echo Update stopped. Keep this window open to read the error.
+ pause
+ exit /b 1
+)
 pause
 exit /b 0
 )
-:dirty
-echo Stopped. Review local changes with git status before updating.
-pause
-exit /b 1
-:fail
-echo Update stopped. Check Git, origin, main branch, and GitHub access.
-pause
-exit /b 1
