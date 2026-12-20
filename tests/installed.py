@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import time
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
@@ -17,7 +18,14 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
         worker = next((w for w in ctx.service_workers if ours(w)), None)
         if not worker:
             worker = ctx.wait_for_event("serviceworker", predicate=ours, timeout=20000)
-        assert worker.evaluate("chrome.runtime.getManifest().version") == manifest["version"]
+        deadline = time.monotonic() + 5
+        version = None
+        while time.monotonic() < deadline:
+            version = worker.evaluate("globalThis.chrome?.runtime?.getManifest?.()?.version")
+            if version is not None:
+                break
+            time.sleep(0.05)
+        assert version == manifest["version"]
         ui = ctx.new_page()
         ui.goto(worker.url.split("/dist/")[0] + "/popup.html")
         ui.locator("#capture").wait_for(timeout=5000)
