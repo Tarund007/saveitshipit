@@ -1,4 +1,4 @@
-# saveitshipit 0.5.3 · Chrome prototype
+# saveitshipit 0.5.4 · Chrome prototype
 
 Use synthetic data only. Run update.cmd and reload the same unpacked extension in chrome://extensions. Keep the same folder and Chrome profile. Removing the extension or clearing its storage can lose the vault.
 
@@ -68,3 +68,6 @@ In My saved forms, unlock and choose Download encrypted backup. The .sisbackup f
 In a fresh profile with no vault, open My saved forms and choose Restore an encrypted backup before creating a vault. Enter the original vault passphrase. The extension checks the archive, every copy and each attached file before adding the complete set in one transaction. It refuses to merge or replace existing data. Deleting all copies retains the vault header. Quick Unlock must be set up again after restoring.
 
 During the next two minutes the extension warns if the latest save has the same origin, answers, review status and ordered attachment names and bytes. You can confirm intentional duplicates. Browser session memory temporarily holds a random secret and keyed receipt with the record ID and IV. Expiry is enforced at comparison and cleanup is best effort. No raw answers or filenames are placed in that receipt. Earlier copies are not compared. Pages on the same origin may share identical questions.
+
+## 0.5.4 — form boundaries
+Native form previews and submission attempts use the browser’s associated controls, including dynamically linked inputs outside the form. The privacy filter checks group labels referenced by aria-labelledby. A group or input can still be mislabeled. Review all answers and checked attachments. Custom widgets without standard semantics, embedded frames, shadow DOM and site-managed file uploads may be missed. Synthetic Chromium fixtures do not certify compatibility with live providers.

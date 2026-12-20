@@ -5,6 +5,16 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         const item = el.closest('[role="listitem"]');
         return item?.querySelector('[role="heading"]')?.textContent?.trim() || '';
     }
+    function references(el) {
+        return (el?.getAttribute('aria-labelledby') || '').split(/\s+/).map((id)=>document.getElementById(id)?.textContent || '').join(' ').trim();
+    }
+    function nativeControls(root, selector) {
+        if (typeof HTMLFormElement !== 'undefined' && root instanceof HTMLFormElement) {
+            const controls = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements')?.get?.call(root);
+            if (controls) return Array.from(controls).filter((el)=>el.matches(selector));
+        }
+        return Array.from(root.querySelectorAll(selector));
+    }
     const positions = [];
     const nodes = new Map();
     function read(root) {
@@ -25,7 +35,7 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 });
             }
         }
-        const controls = root.querySelectorAll('input,textarea,select');
+        const controls = nativeControls(root, 'input,textarea,select');
         for (const el of controls){
             position++;
             current = el;
@@ -49,9 +59,9 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 'radio',
                 'checkbox'
             ].includes(el.type) && !el.checked) continue;
-            const referenced = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((id)=>document.getElementById(id)?.textContent || '').join(' ').trim();
+            const referenced = references(el);
             const group = el.closest('fieldset,[role="group"],[role="radiogroup"], [role="listitem"]');
-            const context = question(el) || group?.querySelector('legend,[role="heading"]')?.textContent || group?.getAttribute('aria-label') || '';
+            const context = question(el) || group?.querySelector('legend,[role="heading"]')?.textContent || group?.getAttribute('aria-label') || references(group) || '';
             const label = [
                 context,
                 Array.from(el.labels ?? []).map((x)=>x.textContent ?? '').join(' ').trim() || el.getAttribute('aria-label') || referenced
@@ -63,7 +73,9 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 el.id,
                 el.autocomplete,
                 el.getAttribute('placeholder'),
-                referenced
+                referenced,
+                references(group),
+                group?.getAttribute('aria-label')
             ].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)) {
                 skip(!label ? 'unlabeled' : 'private');
                 continue;
@@ -89,11 +101,13 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
             if (el.matches('input,option') || el.closest('[aria-hidden="true"],[aria-disabled="true"]')) continue;
             if (fields.length >= 100 || !control.getClientRects().length || getComputedStyle(control).visibility !== 'visible' || el.getAttribute('aria-disabled') === 'true') continue;
             const group = el.closest('[role="radiogroup"],[role="group"],[role="listitem"]');
-            const label = question(el) || control.getAttribute('aria-labelledby')?.split(/\s+/).map((id)=>document.getElementById(id)?.textContent).join(' ').trim() || group?.getAttribute('aria-label') || group?.querySelector('[role="heading"]')?.textContent || '';
+            const label = question(el) || control.getAttribute('aria-labelledby')?.split(/\s+/).map((id)=>document.getElementById(id)?.textContent).join(' ').trim() || group?.getAttribute('aria-label') || group?.querySelector('[role="heading"]')?.textContent || references(group) || '';
             const value = el.getAttribute('aria-label') || el.textContent || '';
             if (!label || !value || secretValue.test(label + ' ' + value) || blocked.test([
                 label,
                 value,
+                references(group),
+                references(control),
                 group?.getAttribute('aria-label'),
                 control.getAttribute('aria-label')
             ].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)) {
@@ -129,8 +143,8 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         let fileCount = 0;
         const files = [];
         const ids = globalThis.__sisFileIds ??= new WeakMap();
-        for (const input of root.querySelectorAll('input[type=file]')){
-            if (input.disabled || input.webkitdirectory) continue;
+        for (const input of nativeControls(root, 'input[type=file]')){
+            if (input.disabled || input.matches?.(':disabled') || input.webkitdirectory) continue;
             for (const file of Array.from(input.files ?? [])){
                 fileCount++;
                 if (files.length >= 100) continue;
@@ -195,6 +209,10 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
             window.removeEventListener('pagehide', stop);
         };
         const submit = (event)=>{
+            if (deadline && Date.now() >= deadline) {
+                stop();
+                return;
+            }
             if (!event.isTrusted || !(event.target instanceof HTMLFormElement)) return;
             stop();
             const snapshot = read(event.target);

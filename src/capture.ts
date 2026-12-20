@@ -8,6 +8,16 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   const item=el.closest('[role="listitem"]');
   return item?.querySelector('[role="heading"]')?.textContent?.trim()||'';
  }
+ function references(el:Element|null){
+  return (el?.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ').trim();
+ }
+ function nativeControls<T extends Element>(root:ParentNode,selector:string){
+  if(typeof HTMLFormElement!=='undefined'&&root instanceof HTMLFormElement){
+   const controls=Object.getOwnPropertyDescriptor(HTMLFormElement.prototype,'elements')?.get?.call(root);
+   if(controls)return Array.from(controls as HTMLCollection).filter(el=>el.matches(selector)) as T[];
+  }
+  return Array.from(root.querySelectorAll<T>(selector));
+ }
  const positions:number[]=[];
  const nodes=new Map<number,WeakRef<Element>>();
  function read(root:ParentNode):Snapshot {
@@ -21,18 +31,18 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
    excluded++;
    if(skips.length<100){remember();skips.push({position,reason});}
   }
-  const controls=root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select');
+  const controls=nativeControls<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>(root,'input,textarea,select');
   for(const el of controls){
    position++;current=el;
    if(fields.length>=100) break;
    if(el.matches(':disabled') || !el.getClientRects().length || getComputedStyle(el).visibility!=='visible') continue;
    if(el instanceof HTMLInputElement && !['text','email','tel','url','number','date','time','radio','checkbox'].includes(el.type)){skip(el.type==='file'?'file':el.type==='password'?'password':'unsupported');continue;}
    if(el instanceof HTMLInputElement && ['radio','checkbox'].includes(el.type) && !el.checked) continue;
-   const referenced=(el.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ').trim();
+   const referenced=references(el);
    const group=el.closest('fieldset,[role="group"],[role="radiogroup"], [role="listitem"]');
-   const context=question(el)||group?.querySelector('legend,[role="heading"]')?.textContent||group?.getAttribute('aria-label')||'';
+   const context=question(el)||group?.querySelector('legend,[role="heading"]')?.textContent||group?.getAttribute('aria-label')||references(group)||'';
    const label=[context,Array.from(el.labels??[]).map(x=>x.textContent??'').join(' ').trim()||el.getAttribute('aria-label')||referenced].filter(Boolean).join(' — ');
-   if(!label || secretValue.test(label) || blocked.test([label,el.getAttribute('aria-label'),el.name,el.id,el.autocomplete,el.getAttribute('placeholder'),referenced].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)){skip(!label?'unlabeled':'private');continue;}
+   if(!label || secretValue.test(label) || blocked.test([label,el.getAttribute('aria-label'),el.name,el.id,el.autocomplete,el.getAttribute('placeholder'),referenced,references(group),group?.getAttribute('aria-label')].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)){skip(!label?'unlabeled':'private');continue;}
    const value=el instanceof HTMLSelectElement ? Array.from(el.selectedOptions).map(x=>x.textContent??'').join(', ') : el.value;
    if(!value) continue;
    if(/\b(?:\d[ -]?){12,19}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i.test(value)){skip('pattern');continue;}
@@ -47,9 +57,9 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
    if(el.matches('input,option') || el.closest('[aria-hidden="true"],[aria-disabled="true"]'))continue;
    if(fields.length>=100 || !control.getClientRects().length || getComputedStyle(control).visibility!=='visible' || el.getAttribute('aria-disabled')==='true') continue;
    const group=el.closest('[role="radiogroup"],[role="group"],[role="listitem"]');
-   const label=question(el)||control.getAttribute('aria-labelledby')?.split(/\s+/).map(id=>document.getElementById(id)?.textContent).join(' ').trim()||group?.getAttribute('aria-label')||group?.querySelector('[role="heading"]')?.textContent||'';
+   const label=question(el)||control.getAttribute('aria-labelledby')?.split(/\s+/).map(id=>document.getElementById(id)?.textContent).join(' ').trim()||group?.getAttribute('aria-label')||group?.querySelector('[role="heading"]')?.textContent||references(group)||'';
    const value=el.getAttribute('aria-label')||el.textContent||'';
-   if(!label || !value || secretValue.test(label+' '+value) || blocked.test([label,value,group?.getAttribute('aria-label'),control.getAttribute('aria-label')].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)){skip(!label?'unlabeled':!value?'empty':'private');continue;}
+   if(!label || !value || secretValue.test(label+' '+value) || blocked.test([label,value,references(group),references(control),group?.getAttribute('aria-label'),control.getAttribute('aria-label')].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)){skip(!label?'unlabeled':!value?'empty':'private');continue;}
    remember();positions.push(position);
    fields.push({label:label.slice(0,200),value:value.slice(0,4000)});
   }
@@ -67,8 +77,8 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   let fileCount=0;
   const files:{id:string,name:string,size:number}[]=[];
   const ids:WeakMap<File,string>=(globalThis as any).__sisFileIds??=new WeakMap();
-  for(const input of root.querySelectorAll<HTMLInputElement>('input[type=file]')){
-   if(input.disabled || input.webkitdirectory)continue;
+  for(const input of nativeControls<HTMLInputElement>(root,'input[type=file]')){
+   if(input.disabled || input.matches?.(':disabled') || input.webkitdirectory)continue;
    for(const file of Array.from(input.files??[])){
     fileCount++;
     if(files.length>=100)continue;
@@ -112,6 +122,7 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
    window.removeEventListener('pagehide',stop);
   };
   const submit=(event:Event)=>{
+   if(deadline && Date.now()>=deadline){stop();return}
    if(!event.isTrusted || !(event.target instanceof HTMLFormElement))return;
    stop();
    const snapshot=read(event.target);

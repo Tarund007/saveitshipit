@@ -260,7 +260,8 @@ async function handle(m, s) {
     try {
         await inject(m.tabId, {
             nonce,
-            origin: url.origin
+            origin: url.origin,
+            expires: Date.now() + 30000
         });
     } catch  {
         await chrome.storage.session.remove(key);
@@ -321,7 +322,7 @@ chrome.tabs.onUpdated.addListener((id, change, tab)=>{
 });
 async function sweep() {
     const all = await chrome.storage.session.get(null);
-    const expired = Object.keys(all).filter((k)=>(k.startsWith('tab:')||k==='recentSave') && (!Number.isFinite(all[k]?.expires) || all[k].expires <= Date.now()));
+    const expired = Object.keys(all).filter((k)=>(k.startsWith('tab:') || k === 'recentSave') && (!Number.isFinite(all[k]?.expires) || all[k].expires <= Date.now()));
     if (expired.length) await chrome.storage.session.remove(expired);
 }
 async function initialize() {

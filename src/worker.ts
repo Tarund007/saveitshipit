@@ -108,7 +108,7 @@ async function handle(m:any,s:any){
  }
  const nonce=crypto.randomUUID();await chrome.storage.session.set({[key]:{nonce,origin:url.origin,armed:true,expires:Date.now()+31000}});
  try{
-  await inject(m.tabId,{nonce,origin:url.origin});
+  await inject(m.tabId,{nonce,origin:url.origin,expires:Date.now()+30000});
  }catch{
   await chrome.storage.session.remove(key);
   return {ok:false,code:'restricted'};
