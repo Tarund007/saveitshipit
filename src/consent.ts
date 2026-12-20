@@ -1,5 +1,5 @@
 export type Mode='manual'|'ask'|'auto';
-export type Snapshot={fields:{label:string;value:string}[];status:'preview'|'attempted'|'confirmed';excluded:number;candidates?:string[]};
+export type Snapshot={fields:{label:string;value:string}[];status:'preview'|'attempted'|'confirmed';excluded:number;skips?:import('./exclusions.js').Skip[];candidates?:string[]};
 // Session-only deduplication; no hashes or responses persisted.
 export class Consent {
  private seen=new Set<string>();

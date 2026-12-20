@@ -1,3 +1,4 @@
+import {explain} from './exclusions.js';
 import {capture} from './capture.js';
 import {Consent,type Snapshot,type Mode} from './consent.js';
 declare const chrome:{runtime:{sendMessage(m:object):Promise<any>},tabs:{query(q:object):Promise<{id?:number;url?:string}[]>},scripting:{executeScript(q:object):Promise<{result?:unknown}[]>}};
@@ -7,7 +8,10 @@ function unsupported(url?:string){return !!url && !/^https?:/i.test(url)}
 const output=$('result'), consent=new Consent();
 let generation=0, pending:Snapshot|undefined, origin='', accepted:Snapshot[]=[];
 function format(s:Snapshot){
- return [s.fields.length+' answers · '+s.excluded+' excluded',...s.fields.map(f=>f.label.trim().replace(/:$/,'')+'\n'+f.value)].join('\n\n');
+ $('why').hidden=!s.excluded;
+ $('whyCount').textContent=s.excluded+' excluded · Why?';
+ $('whyList').textContent=s.excluded?explain(s):'';
+ return [s.fields.length+' answers'+(s.excluded?'':' · 0 excluded'),...s.fields.map(f=>f.label.trim().replace(/:$/,'')+'\n'+f.value)].join('\n\n');
 }
 async function run(mode:'manual'|'watch',selection=-1){
  const current=reset(); pending=undefined; $('approve').hidden=true; $('forms').replaceChildren(); output.textContent=mode==='watch'?'Armed for 30 seconds. Keep this popup open.':'Reading…';
@@ -42,6 +46,9 @@ export function selectedPdf(){
  if(file && source)return {file,target:{tabId:source.tabId,documentIds:[source.documentId]}};
 }
 function reset(){
+ $('why').hidden=true;
+ ($('why') as HTMLDetailsElement).open=false;
+ $('whyList').textContent='';
  pdfSource=undefined;
  ($('pdfChoice') as HTMLSelectElement).length=1;
  $('pdfPanel').hidden=$('pdfHelp').hidden=true;

@@ -1,3 +1,4 @@
+import { explain } from './exclusions.js';
 import { capture } from './capture.js';
 import { Consent } from './consent.js';
 const $ = (id)=>document.getElementById(id);
@@ -8,8 +9,11 @@ function unsupported(url) {
 const output = $('result'), consent = new Consent();
 let generation = 0, pending, origin = '', accepted = [];
 function format(s) {
+    $('why').hidden = !s.excluded;
+    $('whyCount').textContent = s.excluded + ' excluded · Why?';
+    $('whyList').textContent = s.excluded ? explain(s) : '';
     return [
-        s.fields.length + ' answers · ' + s.excluded + ' excluded',
+        s.fields.length + ' answers' + (s.excluded ? '' : ' · 0 excluded'),
         ...s.fields.map((f)=>f.label.trim().replace(/:$/, '') + '\n' + f.value)
     ].join('\n\n');
 }
@@ -99,6 +103,9 @@ export function selectedPdf() {
     };
 }
 function reset() {
+    $('why').hidden = true;
+    $('why').open = false;
+    $('whyList').textContent = '';
     pdfSource = undefined;
     $('pdfChoice').length = 1;
     $('pdfPanel').hidden = $('pdfHelp').hidden = true;

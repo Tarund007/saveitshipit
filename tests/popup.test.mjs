@@ -6,7 +6,7 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
  const elements=Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m=>[m[1],{replaceChildren(){}}]));
  globalThis.document={getElementById:id=>elements[id]};
  globalThis.window=globalThis;
- const record={origin:'https://example.test',nonce:'demo',expires:Date.now()+5000,snapshot:{status:'attempted',excluded:0,fields:[{label:'City:',value:'Demo'}]}};
+ const record={origin:'https://example.test',nonce:'demo',expires:Date.now()+5000,snapshot:{status:'attempted',excluded:1,skips:[{position:2,reason:'file'}],fields:[{label:'City:',value:'Demo'}]}};
  const calls=[];
  globalThis.chrome={tabs:{query:async()=>[{id:1,url:"https://example.test"}]},runtime:{sendMessage:async m=>{
   calls.push(m);
@@ -17,6 +17,7 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
  await import('../dist/popup.js');
  const click=async id=>{elements[id].onclick();await new Promise(r=>setImmediate(r));};
  await click('review');
+ assert.equal(elements.why.hidden,false);assert.match(elements.whyList.textContent,/File upload/);
  assert.match(elements.status.textContent,/unknown/);
  await click('attest');
  assert.equal(calls[1].nonce,'demo');
@@ -25,6 +26,7 @@ test('popup binds user report and acceptance to reviewed record',async()=>{
  assert.equal(calls[3].nonce,'demo');
  assert.ok(elements.approve.hidden);
  await click('clear');
+ assert.equal(elements.why.hidden,true);assert.equal(elements.whyList.textContent,'');
  assert.equal(elements.result.textContent,'Cleared.');
  globalThis.chrome.runtime.sendMessage=async()=>({ok:true,watching:true});
  await click('watch');assert.match(elements.result.textContent,/Already watching/);

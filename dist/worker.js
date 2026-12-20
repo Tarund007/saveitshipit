@@ -1,3 +1,4 @@
+import { cleanSkips } from './exclusions.js';
 import { capture } from './capture.js';
 const TTL = 120000;
 let queue = Promise.resolve();
@@ -63,6 +64,7 @@ async function handle(m, s) {
             const page = {
                 signature,
                 fields,
+                skips: cleanSkips(m.snapshot.skips, m.snapshot.excluded),
                 excluded: m.snapshot.excluded
             };
             if (index < 0) pages.push(page);
@@ -78,6 +80,7 @@ async function handle(m, s) {
             const snapshot = {
                 status: m.snapshot.status,
                 fields: combined,
+                skips: pages.flatMap((p, i)=>cleanSkips(p.skips, p.excluded, i + 1)).slice(0, 100),
                 excluded: pages.reduce((n, p)=>n + p.excluded, 0)
             };
             const next = {
@@ -109,6 +112,7 @@ async function handle(m, s) {
         }
         const snapshot = {
             status: 'attempted',
+            skips: cleanSkips(m.snapshot.skips, m.snapshot.excluded),
             excluded: m.snapshot.excluded,
             fields: m.snapshot.fields.map(({ label, value })=>({
                     label,

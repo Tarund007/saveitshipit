@@ -1,3 +1,4 @@
+import {cleanSkips} from './exclusions.js';
 import {capture} from './capture.js';
 declare const chrome:any;
 // Session storage survives worker suspension, not browser restart. Never expose to content scripts.
@@ -35,7 +36,7 @@ async function handle(m:any,s:any){
    const identity=(typeof m.pageKey==='string' && m.pageKey.length<=20000 && m.pageKey)||JSON.stringify(fields.map((f:any)=>f.label));
    const signature=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity)))).join('-');
    const index=pages.findIndex((p:any)=>p.signature===signature);
-   const page={signature,fields,excluded:m.snapshot.excluded};
+   const page={signature,fields,skips:cleanSkips(m.snapshot.skips,m.snapshot.excluded),excluded:m.snapshot.excluded};
    if(index<0)pages.push(page);
    else pages.splice(index,pages.length-index,page);
    const combined=pages.flatMap((p:any)=>p.fields);
@@ -44,7 +45,7 @@ async function handle(m:any,s:any){
     return {ok:false};
    }
    const done=m.snapshot.status==='attempted';
-   const snapshot={status:m.snapshot.status,fields:combined,excluded:pages.reduce((n:number,p:any)=>n+p.excluded,0)};
+   const snapshot={status:m.snapshot.status,fields:combined,skips:pages.flatMap((p:any,i:number)=>cleanSkips(p.skips,p.excluded,i+1)).slice(0,100),excluded:pages.reduce((n:number,p:any)=>n+p.excluded,0)};
    const next={origin:v.origin,formId:v.formId,nonce:crypto.randomUUID(),snapshot,accepted:false,
     pageCount:pages.length,expires:done?Date.now()+TTL:v.expires,
     ...(done?{}:{armed:true,ticket:v.ticket,pages})};
@@ -55,7 +56,7 @@ async function handle(m:any,s:any){
    await chrome.storage.session.remove(key);
    return {ok:false};
   }
-  const snapshot={status:'attempted',excluded:m.snapshot.excluded,
+  const snapshot={status:'attempted',skips:cleanSkips(m.snapshot.skips,m.snapshot.excluded),excluded:m.snapshot.excluded,
    fields:m.snapshot.fields.map(({label,value}:{label:string,value:string})=>({label,value}))};
   await chrome.storage.session.set({[key]:{nonce:v.nonce,origin:v.origin,snapshot,accepted:false,expires:Date.now()+TTL}});
   return {ok:true};

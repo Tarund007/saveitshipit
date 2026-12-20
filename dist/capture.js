@@ -7,9 +7,18 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
     }
     function read(root) {
         const fields = [];
-        let excluded = 0;
+        let excluded = 0, position = 0;
+        const skips = [];
+        function skip(reason) {
+            excluded++;
+            if (skips.length < 100) skips.push({
+                position,
+                reason
+            });
+        }
         const controls = root.querySelectorAll('input,textarea,select');
         for (const el of controls){
+            position++;
             if (fields.length >= 100) break;
             if (el.matches(':disabled') || !el.getClientRects().length || getComputedStyle(el).visibility !== 'visible') continue;
             if (el instanceof HTMLInputElement && ![
@@ -23,7 +32,7 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 'radio',
                 'checkbox'
             ].includes(el.type)) {
-                excluded++;
+                skip(el.type === 'file' ? 'file' : el.type === 'password' ? 'password' : 'unsupported');
                 continue;
             }
             if (el instanceof HTMLInputElement && [
@@ -46,13 +55,13 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 el.getAttribute('placeholder'),
                 referenced
             ].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)) {
-                excluded++;
+                skip(!label ? 'unlabeled' : 'private');
                 continue;
             }
             const value = el instanceof HTMLSelectElement ? Array.from(el.selectedOptions).map((x)=>x.textContent ?? '').join(', ') : el.value;
             if (!value) continue;
             if (/\b(?:\d[ -]?){12,19}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i.test(value)) {
-                excluded++;
+                skip('pattern');
                 continue;
             }
             fields.push({
@@ -61,6 +70,7 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
             });
         }
         for (const el of root.querySelectorAll('[role="radio"][aria-checked="true"],[role="checkbox"][aria-checked="true"],[role="listbox"] [role="option"][aria-selected="true"]')){
+            position++;
             const control = el.closest('[role="listbox"]') || el;
             if (el.matches('input,option') || el.closest('[aria-hidden="true"],[aria-disabled="true"]')) continue;
             if (fields.length >= 100 || !control.getClientRects().length || getComputedStyle(control).visibility !== 'visible' || el.getAttribute('aria-disabled') === 'true') continue;
@@ -73,7 +83,7 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
                 group?.getAttribute('aria-label'),
                 control.getAttribute('aria-label')
             ].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)) {
-                excluded++;
+                skip(!label ? 'unlabeled' : !value ? 'empty' : 'private');
                 continue;
             }
             fields.push({
@@ -84,7 +94,8 @@ export function capture(mode = 'manual', selection = -1, exactRoot, ticket, site
         return {
             fields,
             status: 'preview',
-            excluded
+            excluded,
+            skips
         };
     }
     const roots = Array.from(document.querySelectorAll('form,[role="form"]')).filter((r)=>!r.parentElement?.closest('form,[role="form"]'));

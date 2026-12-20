@@ -55,3 +55,4 @@ body:not(.dashboard) #vault .line:last-child{margin:0}
 aside,#empty,#records article>button:first-child:after{display:none!important}
 #records article.printing>button:first-child{display:block!important}
 }
+#why summary,article summary{color:var(--accent);padding:6px 0}#whyList,article details pre{font-size:13px;white-space:pre-wrap;max-height:180px;overflow:auto}

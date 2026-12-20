@@ -1,3 +1,4 @@
+import {explain} from './dist/exclusions.js';
 import {readSelected,encryptPdf,decryptPdf,safeName} from './pdf.js';
 import {attachOnce} from './vault.js';
 import {describe,matches} from './history.js';
@@ -144,6 +145,11 @@ function render(id,copy,item){
   const dl=document.createElement('dl');
   for(const [question,answer] of item.fields)dl.append(node('dt',question),node('dd',answer));
   body.append(dl);
+  if(copy.snapshot.excluded){
+   const why=document.createElement('details');
+   why.append(node('summary',copy.snapshot.excluded+' excluded · Why?'),node('pre',explain(copy.snapshot)));
+   body.append(why);
+  }
   if(dashboard){
    attachmentPanel(id,copy,body);
    const json=node('button','Export JSON'),pdf=node('button','Print / Save PDF');

@@ -1,7 +1,7 @@
 // Self-contained injection; no network, storage, or page-world hooks.
 export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exactRoot?: HTMLFormElement, ticket?:string, site?:string, formId?:string, deadline?:number) {
  type Field={label:string;value:string};
- type Snapshot={fields:Field[];status:'preview'|'attempted';excluded:number; candidates?:string[]};
+ type Snapshot={fields:Field[];status:'preview'|'attempted';excluded:number;skips?:import('./exclusions.js').Skip[]; candidates?:string[]};
  const blocked=/password|passcode|secret|token|otp|\bpin\b|cvv|cvc|card|credit|debit|bank|account|routing|iban|aadhaar|aadhar|ssn|social.security|passport|tax.id|\bpan\b|security.code|medical|health|one.time|credential|authentication|salary|income/i;
  const secretValue=/(?:\d[ -]?){12,19}|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i;
  function question(el:Element){
@@ -9,35 +9,42 @@ export function capture(mode: 'manual'|'watch' = 'manual', selection = -1, exact
   return item?.querySelector('[role="heading"]')?.textContent?.trim()||'';
  }
  function read(root:ParentNode):Snapshot {
-  const fields:Field[]=[]; let excluded=0;
+  const fields:Field[]=[]; let excluded=0,position=0;
+  const skips:{position:number;reason:string}[]=[];
+  function skip(reason:string){
+   excluded++;
+   if(skips.length<100)skips.push({position,reason});
+  }
   const controls=root.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select');
   for(const el of controls){
+   position++;
    if(fields.length>=100) break;
    if(el.matches(':disabled') || !el.getClientRects().length || getComputedStyle(el).visibility!=='visible') continue;
-   if(el instanceof HTMLInputElement && !['text','email','tel','url','number','date','time','radio','checkbox'].includes(el.type)){excluded++;continue;}
+   if(el instanceof HTMLInputElement && !['text','email','tel','url','number','date','time','radio','checkbox'].includes(el.type)){skip(el.type==='file'?'file':el.type==='password'?'password':'unsupported');continue;}
    if(el instanceof HTMLInputElement && ['radio','checkbox'].includes(el.type) && !el.checked) continue;
    const referenced=(el.getAttribute('aria-labelledby')||'').split(/\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ').trim();
    const group=el.closest('fieldset,[role="group"],[role="radiogroup"], [role="listitem"]');
    const context=question(el)||group?.querySelector('legend,[role="heading"]')?.textContent||group?.getAttribute('aria-label')||'';
    const label=[context,Array.from(el.labels??[]).map(x=>x.textContent??'').join(' ').trim()||el.getAttribute('aria-label')||referenced].filter(Boolean).join(' — ');
-   if(!label || secretValue.test(label) || blocked.test([label,el.getAttribute('aria-label'),el.name,el.id,el.autocomplete,el.getAttribute('placeholder'),referenced].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)){excluded++;continue;}
+   if(!label || secretValue.test(label) || blocked.test([label,el.getAttribute('aria-label'),el.name,el.id,el.autocomplete,el.getAttribute('placeholder'),referenced].join(' ')) || /^(cc-|new-password|current-password|one-time-code)/i.test(el.autocomplete)){skip(!label?'unlabeled':'private');continue;}
    const value=el instanceof HTMLSelectElement ? Array.from(el.selectedOptions).map(x=>x.textContent??'').join(', ') : el.value;
    if(!value) continue;
-   if(/\b(?:\d[ -]?){12,19}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i.test(value)){excluded++;continue;}
+   if(/\b(?:\d[ -]?){12,19}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Z]{5}\d{4}[A-Z]\b/i.test(value)){skip('pattern');continue;}
    fields.push({label:label.slice(0,200),value:value.slice(0,4000)});
   }
   // Custom ARIA widgets: only explicit checked options with safe question labels.
   for(const el of root.querySelectorAll('[role="radio"][aria-checked="true"],[role="checkbox"][aria-checked="true"],[role="listbox"] [role="option"][aria-selected="true"]')) {
+   position++;
    const control=el.closest('[role="listbox"]')||el;
    if(el.matches('input,option') || el.closest('[aria-hidden="true"],[aria-disabled="true"]'))continue;
    if(fields.length>=100 || !control.getClientRects().length || getComputedStyle(control).visibility!=='visible' || el.getAttribute('aria-disabled')==='true') continue;
    const group=el.closest('[role="radiogroup"],[role="group"],[role="listitem"]');
    const label=question(el)||control.getAttribute('aria-labelledby')?.split(/\s+/).map(id=>document.getElementById(id)?.textContent).join(' ').trim()||group?.getAttribute('aria-label')||group?.querySelector('[role="heading"]')?.textContent||'';
    const value=el.getAttribute('aria-label')||el.textContent||'';
-   if(!label || !value || secretValue.test(label+' '+value) || blocked.test([label,value,group?.getAttribute('aria-label'),control.getAttribute('aria-label')].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)){excluded++;continue;}
+   if(!label || !value || secretValue.test(label+' '+value) || blocked.test([label,value,group?.getAttribute('aria-label'),control.getAttribute('aria-label')].join(' ')) || /\b(?:\d[ -]?){12,19}\b/.test(value)){skip(!label?'unlabeled':!value?'empty':'private');continue;}
    fields.push({label:label.slice(0,200),value:value.slice(0,4000)});
   }
-  return {fields,status:'preview',excluded};
+  return {fields,status:'preview',excluded,skips};
  }
  // Scope capture to one form; Google-style role groups are fixture-supported only.
  const roots=Array.from(document.querySelectorAll('form,[role="form"]')).filter(r=>!r.parentElement?.closest('form,[role="form"]'));
