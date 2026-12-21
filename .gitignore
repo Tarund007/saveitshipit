@@ -14,3 +14,4 @@ saveitshipit-*.json
 *.crx
 playwright-report/
 test-results/
+release/

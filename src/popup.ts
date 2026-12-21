@@ -4,7 +4,7 @@ import {capture} from './capture.js';
 import {type Snapshot} from './consent.js';
 declare const chrome:{runtime:{sendMessage(m:object):Promise<any>},tabs:{query(q:object):Promise<{id?:number;url?:string}[]>},scripting:{executeScript(q:object):Promise<{result?:unknown}[]>}};
 const $=(id:string)=>document.getElementById(id)!;
-const restricted='Open a regular HTTP or HTTPS form page. Chrome internal pages cannot be captured.';
+const restricted='Open a regular HTTP or HTTPS form page. Browser internal pages cannot be captured.';
 function unsupported(url?:string){return !!url && !/^https?:/i.test(url)}
 const output=$('result');
 let generation=0, pending:Snapshot|undefined, origin='';

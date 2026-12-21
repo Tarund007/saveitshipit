@@ -45,7 +45,7 @@ test('popup binds user report and cleanup to reviewed record',async()=>{
  globalThis.chrome.runtime.sendMessage=async()=>({ok:false,code:'pending'});
  await click('watch');assert.match(elements.result.textContent,/waiting/);
  globalThis.chrome.tabs.query=async()=>[{id:2,url:"chrome://extensions/"}];
- await click("watch");assert.match(elements.result.textContent,/Chrome internal/);
+ await click("watch");assert.match(elements.result.textContent,/Browser internal/);
 });
 
 test('manual review expires, warns about limits and clears credentials',async()=>{

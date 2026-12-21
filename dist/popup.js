@@ -3,7 +3,7 @@ import { explain } from './exclusions.js';
 import { capture } from './capture.js';
 import './consent.js';
 const $ = (id)=>document.getElementById(id);
-const restricted = 'Open a regular HTTP or HTTPS form page. Chrome internal pages cannot be captured.';
+const restricted = 'Open a regular HTTP or HTTPS form page. Browser internal pages cannot be captured.';
 function unsupported(url) {
     return !!url && !/^https?:/i.test(url);
 }

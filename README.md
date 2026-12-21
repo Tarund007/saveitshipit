@@ -4,7 +4,7 @@
 
 Applied for a job and forgot which résumé you attached? With saveitshipit, you can review your answers and files before submitting, save an encrypted copy in your browser, and find it later by website, answer or filename.
 
-**v0.5.7 · Private beta · Chrome Manifest V3** · [Test runs](https://github.com/Tarund007/saveitshipit/actions/workflows/ci.yml) · [Implementation notes](docs/beta-notes.md)
+**v0.6.0 · Beta · Manifest V3** · [Test runs](https://github.com/Tarund007/saveitshipit/actions/workflows/ci.yml) · [Implementation notes](docs/beta-notes.md)
 
 > **Use made-up answers and sample files during the beta.** Capture can miss fields, and sensitive information can slip through the filters. The extension has not had an independent security audit.
 

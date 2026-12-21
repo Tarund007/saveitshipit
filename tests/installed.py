@@ -1,17 +1,19 @@
 """Smoke test with the unmodified manifest and a disposable browser profile."""
-import json
+import json, os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright
 
-root = Path(__file__).resolve().parents[1]
+root = Path(os.environ.get('EXTENSION_DIR',Path(__file__).resolve().parents[1])).resolve()
+channel=os.environ.get('BROWSER_CHANNEL','chromium')
 manifest = json.loads((root / "manifest.json").read_text())
 with TemporaryDirectory() as profile, sync_playwright() as pw:
     ctx = pw.chromium.launch_persistent_context(
-        profile, channel="chromium", headless=True,
+        profile, channel=channel, headless=True,
         ignore_default_args=["--disable-extensions"],
         args=[f"--disable-extensions-except={root}", f"--load-extension={root}"])
     try:
+        print("Browser",channel,ctx.browser.version if ctx.browser else "persistent profile")
         def ours(w):
             return w.url.startswith("chrome-extension://") and w.url.endswith("/dist/worker.js")
         worker = next((w for w in ctx.service_workers if ours(w)), None)
@@ -225,7 +227,7 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
 
     with TemporaryDirectory() as fresh:
         other=pw.chromium.launch_persistent_context(
-            fresh,channel="chromium",headless=True,ignore_default_args=["--disable-extensions"],
+            fresh,channel=channel,headless=True,ignore_default_args=["--disable-extensions"],
             args=[f"--disable-extensions-except={root}",f"--load-extension={root}"])
         try:
             page=other.new_page()
@@ -268,7 +270,7 @@ with TemporaryDirectory() as profile, sync_playwright() as pw:
 
         # Relaunch the same profile offline. No decrypted results should survive.
         restarted=pw.chromium.launch_persistent_context(
-            fresh,channel="chromium",headless=True,ignore_default_args=["--disable-extensions"],
+            fresh,channel=channel,headless=True,ignore_default_args=["--disable-extensions"],
             args=[f"--disable-extensions-except={root}",f"--load-extension={root}"])
         try:
             restarted.set_offline(True)

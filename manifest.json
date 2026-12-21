@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "options_page": "check.html",
   "name": "saveitshipit",
-  "version": "0.5.7",
-  "description": "Local-first form capture prototype",
+  "version": "0.6.0",
+  "description": "Review form answers and attachments, then save an encrypted copy in your browser. Beta for use with sample data.",
   "permissions": [
     "activeTab",
     "scripting",
