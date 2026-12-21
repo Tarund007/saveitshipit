@@ -1,6 +1,6 @@
 """Generate the bookmark mark and a reproducible, runtime-only Edge ZIP."""
 from pathlib import Path
-import json,struct,zlib,zipfile,hashlib,sys
+import re,json,struct,zlib,zipfile,hashlib,sys
 root=Path(__file__).resolve().parents[1]
 out=Path(sys.argv[1] if len(sys.argv)>1 else 'release')
 out.mkdir(parents=True,exist_ok=True)
@@ -28,8 +28,13 @@ def icon(n):
             raw.extend((a*x+b*y)//max(1,a+b) for x,y in zip((17,59,46),(186,242,118)))
             raw.append(round((a+b)*255/16))
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
-paths='popup.html style.css check.js check.html vault.js vault-ui.js backup.js quick.js history.js pdf.js duplicates.js dist/worker.js dist/popup.js dist/locate.js dist/exclusions.js dist/capture.js'.split()
+paths='popup.html style.css check.js check.html vault.js vault-ui.js backup.js quick.js history.js pdf.js duplicates.js dist/worker.js dist/consent.js dist/popup.js dist/locate.js dist/exclusions.js dist/capture.js'.split()
 files={p:(root/p).read_bytes() for p in paths}
+for name,source in files.items():
+    if not name.endswith('.js'): continue
+    for dep in re.findall(r"""(?:from\s*|import\s*\(?\s*)['"](\./[^'"]+\.js)['"]""",source.decode()):
+        if (Path(name).parent/dep).as_posix() not in files:
+            raise ValueError(f'Missing runtime dependency for {name}: {dep}')
 manifest['icons']={str(n):f'icons/{n}.png' for n in [16,32,48,128]}
 manifest['action']['default_icon']=manifest['icons']
 for n,path in manifest['icons'].items():files[path]=icon(int(n))
